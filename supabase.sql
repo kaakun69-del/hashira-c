@@ -1,0 +1,101 @@
+
+create schema if not exists hashira_private;
+revoke all on schema hashira_private from public,anon,authenticated;
+create table if not exists hashira_private.rooms(id text primary key,state jsonb not null default '[]',revision bigint not null default 0,updated_at timestamptz not null default now());
+create table if not exists hashira_private.changes(room_id text not null references hashira_private.rooms(id),mutation_id uuid not null,actor text not null,summary text not null,at timestamptz not null default now(),primary key(room_id,mutation_id));
+create index if not exists hashira_changes_recent on hashira_private.changes(room_id,at desc);
+alter table hashira_private.rooms enable row level security;
+alter table hashira_private.changes enable row level security;
+revoke all on all tables in schema hashira_private from public,anon,authenticated;
+create or replace function hashira_private.validate_row(r jsonb) returns void language plpgsql set search_path='' as $$
+declare fld text; x jsonb;
+begin
+if coalesce(r->>'id','')='' or length(r->>'id')>100 or coalesce(r->>'area','') !~ '^[A-Z0-9]+(-[A-Z0-9]+)*$' or coalesce(r->>'number','') !~ '^[A-Z0-9]+(-[A-Z0-9]+)*$' or length(r->>'area')>40 or length(r->>'number')>40 or coalesce(r->>'color','') not in ('red','black') or coalesce(r->>'weight','!') !~ '^([0-9]+(\.[0-9]+)?)?$' or length(r->>'weight')>20 or jsonb_typeof(r->'days') is distinct from 'object' or jsonb_typeof(r->'done') is distinct from 'object' then raise exception '柱データが不正です';end if;
+for fld,x in select key,value from jsonb_each(r->'days') loop
+if fld not in ('大組','溶接','小物付') or jsonb_typeof(x)<>'string' or (x#>>'{}') !~ '^(\d{4}-\d{2}-\d{2})?$' then raise exception '日付が不正です';end if;
+if x#>>'{}'<>'' then perform (x#>>'{}')::date;end if;end loop;
+for fld,x in select key,value from jsonb_each(r->'done') loop
+if fld not in ('仕上','検査','社内UT','三者UT','塗装') or jsonb_typeof(x)<>'boolean' then raise exception 'チェックが不正です';end if;end loop;
+end;$$;
+revoke all on function hashira_private.validate_row(jsonb) from public,anon,authenticated;
+-- Capability-based access: the 128-bit random invitation code is the credential.
+create or replace function hashira_private.board(p jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
+declare rid text; code text; act text; actor text; s jsonb; rev bigint; o jsonb; k text; j jsonb; r jsonb; ji int; ri int; mid uuid; summary text; h jsonb; fld text; x jsonb;
+begin
+if p is null or jsonb_typeof(p)<>'object' or octet_length(p::text)>12000000 then raise exception '入力サイズが不正です';end if;
+code:=p->>'code';act:=p->>'action';actor:=btrim(coalesce(p->>'actor',''));
+if code is null or code !~ '^[a-f0-9]{32}$' then raise exception '招待コードが不正です';end if;
+rid:=encode(sha256(convert_to(code,'UTF8')),'hex');
+if act='create' then
+if actor='' or length(actor)>60 then raise exception '作業者名を確認してください';end if;
+s:=p->'jobs';
+if jsonb_typeof(s) is distinct from 'array' or jsonb_array_length(s)>100 then raise exception '物件データが不正です';end if;
+for j in select value from jsonb_array_elements(s) loop
+if coalesce(j->>'id','')='' or length(j->>'id')>100 or coalesce(j->>'name','')='' or length(j->>'name')>150 or jsonb_typeof(j->'rows') is distinct from 'array' or jsonb_array_length(j->'rows')>3000 then raise exception '物件データが不正です';end if;
+if coalesce(j->>'areaSort','asc') not in ('asc','desc','manual') or (j?'areaOrder' and jsonb_typeof(j->'areaOrder') is distinct from 'array') then raise exception '工区順が不正です';end if;
+for r in select value from jsonb_array_elements(j->'rows') loop perform hashira_private.validate_row(r);end loop;
+end loop;
+insert into hashira_private.rooms(id,state) values(rid,s);
+elsif act in ('read','mutate') then
+if act='mutate' then select state,revision into s,rev from hashira_private.rooms where id=rid for update;
+else select state,revision into s,rev from hashira_private.rooms where id=rid;end if;
+if not found then raise exception '招待コードが違います';end if;
+if act='mutate' then
+if actor='' or length(actor)>60 then raise exception '作業者名を確認してください';end if;
+mid:=(p->>'mutationId')::uuid;if mid is null then raise exception '変更IDがありません';end if;
+if not exists(select 1 from hashira_private.changes where room_id=rid and mutation_id=mid) then
+o:=p->'op';k:=o->>'kind';
+if jsonb_typeof(o) is distinct from 'object' then raise exception '変更内容が不正です';end if;
+if k='job' then
+j:=o->'job';if coalesce(j->>'id','')='' or length(j->>'id')>100 or coalesce(j->>'name','')='' or length(j->>'name')>150 then raise exception '物件名が不正です';end if;
+if exists(select 1 from jsonb_array_elements(s) a where a->>'id'=j->>'id' or a->>'name'=j->>'name') then raise exception '同じ物件が登録されています';end if;
+if jsonb_array_length(s)>=100 then raise exception '物件数の上限です';end if;
+s:=s||jsonb_build_array(jsonb_build_object('id',j->>'id','name',j->>'name','rows','[]'::jsonb,'areaSort','asc','areaOrder','[]'::jsonb));summary:=j->>'name'||'：物件登録';
+else
+select ordinality::int-1,value into ji,j from jsonb_array_elements(s) with ordinality where value->>'id'=o->>'jobId';
+if ji is null then raise exception '物件が見つかりません';end if;
+summary:=j->>'name'||'：';
+if k='row' then
+r:=o->'row';r:=jsonb_build_object('id',r->>'id','area',r->>'area','number',r->>'number','weight',coalesce(r->>'weight',''),'color','black','days','{}'::jsonb,'done','{}'::jsonb);
+perform hashira_private.validate_row(r);
+if exists(select 1 from jsonb_array_elements(j->'rows') a where a->>'id'=r->>'id' or (a->>'area'=r->>'area' and a->>'number'=r->>'number')) then raise exception 'この柱は登録済みです';end if;
+if jsonb_array_length(j->'rows')>=3000 then raise exception '柱数の上限です';end if;
+j:=jsonb_set(j,'{rows}',(j->'rows')||jsonb_build_array(r));summary:=summary||(r->>'area')||'工区 '||(r->>'number')||' 柱登録';
+elsif k='order' then
+if coalesce(o->>'mode','') not in ('asc','desc','manual') then raise exception '工区順が不正です';end if;
+j:=jsonb_set(j,'{areaSort}',to_jsonb(o->>'mode'));
+if o->>'mode'='manual' then if jsonb_typeof(o->'order') is distinct from 'array' or jsonb_array_length(o->'order')>3000 then raise exception '工区順が不正です';end if;for x in select value from jsonb_array_elements(o->'order') loop if jsonb_typeof(x)<>'string' or (x#>>'{}') !~ '^[A-Z0-9]+(-[A-Z0-9]+)*$' then raise exception '工区順が不正です';end if;end loop;j:=jsonb_set(j,'{areaOrder}',o->'order');end if;
+summary:=summary||'工区順変更';
+elsif k in ('patch','delete') then
+select ordinality::int-1,value into ri,r from jsonb_array_elements(j->'rows') with ordinality where value->>'id'=o->>'rowId';
+if ri is null then raise exception '柱が見つかりません';end if;
+summary:=summary||(r->>'area')||'工区 '||(r->>'number')||' ';
+if k='delete' then j:=jsonb_set(j,'{rows}',(j->'rows')-ri);summary:=summary||'削除';
+else
+if o?'weight' then r:=jsonb_set(r,'{weight}',o->'weight');summary:=summary||'重量 ';end if;
+if o?'color' then r:=jsonb_set(r,'{color}',o->'color');summary:=summary||'溶接色 ';end if;
+if o?'days' then if jsonb_typeof(o->'days') is distinct from 'object' then raise exception '日付が不正です';end if;for fld,x in select key,value from jsonb_each(o->'days') loop r:=jsonb_set(r,array['days',fld],x,true);summary:=summary||fld||' '||coalesce(nullif(x#>>'{}',''),'取消')||' ';end loop;end if;
+if o?'done' then if jsonb_typeof(o->'done') is distinct from 'object' then raise exception 'チェックが不正です';end if;for fld,x in select key,value from jsonb_each(o->'done') loop r:=jsonb_set(r,array['done',fld],x,true);summary:=summary||fld||case when x='true'::jsonb then ' 完了 ' else ' 取消 ' end;end loop;end if;
+perform hashira_private.validate_row(r);
+j:=jsonb_set(j,array['rows',ri::text],r);
+end if;
+else raise exception '不明な操作です';end if;
+s:=jsonb_set(s,array[ji::text],j);
+end if;
+if octet_length(s::text)>12000000 then raise exception '保存容量の上限です';end if;
+update hashira_private.rooms set state=s,revision=revision+1,updated_at=now() where id=rid;
+insert into hashira_private.changes(room_id,mutation_id,actor,summary) values(rid,mid,actor,left(summary,1000));
+end if;
+end if;
+else raise exception '不明な操作です';end if;
+select state,revision into s,rev from hashira_private.rooms where id=rid;
+select coalesce(jsonb_agg(jsonb_build_object('actor',q.actor,'summary',q.summary,'at',q.at) order by q.at desc),'[]'::jsonb) into h from (select actor,summary,at from hashira_private.changes where room_id=rid order by at desc limit 30) q;
+return jsonb_build_object('jobs',s,'revision',rev,'history',h);
+end;$$;
+revoke all on function hashira_private.board(jsonb) from public,anon,authenticated;
+grant usage on schema hashira_private to anon,authenticated;
+grant execute on function hashira_private.board(jsonb) to anon,authenticated;
+create or replace function public.hashira_board(p jsonb) returns jsonb language sql security invoker set search_path='' as $$select hashira_private.board(p)$$;
+revoke all on function public.hashira_board(jsonb) from public,anon,authenticated;
+grant execute on function public.hashira_board(jsonb) to anon,authenticated;
+notify pgrst,'reload schema';

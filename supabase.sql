@@ -89,7 +89,7 @@ end if;
 end if;
 else raise exception '不明な操作です';end if;
 select state,revision into s,rev from hashira_private.rooms where id=rid;
-select coalesce(jsonb_agg(jsonb_build_object('actor',q.actor,'summary',q.summary,'at',q.at) order by q.at desc),'[]'::jsonb) into h from (select actor,summary,at from hashira_private.changes where room_id=rid order by at desc limit 30) q;
+select coalesce(jsonb_agg(jsonb_build_object('actor',q.actor,'summary',q.summary,'at',q.at) order by q.at desc),'[]'::jsonb) into h from (select ch.actor,ch.summary,ch.at from hashira_private.changes ch where ch.room_id=rid order by ch.at desc limit 30) q;
 return jsonb_build_object('jobs',s,'revision',rev,'history',h);
 end;$$;
 revoke all on function hashira_private.board(jsonb) from public,anon,authenticated;

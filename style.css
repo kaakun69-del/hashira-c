@@ -6,3 +6,44 @@
 .sheet td.stage-complete button.red{color:#bd252c!important}
 .sheet tr.selected td.stage-complete{box-shadow:inset 0 0 0 1px #a6d5b3}
 @media print{.sheet td.stage-complete{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+
+/* Ledger display modes. Screen-only so print retains the standard table. */
+@media screen{
+.view-controls{margin:8px 0 4px;flex-wrap:wrap}
+.view-controls label{white-space:nowrap;font-size:12px;color:#526577}
+.view-controls select{flex:1;min-width:0;width:auto;max-width:310px}
+#ledger{overscroll-behavior-x:contain}
+#ledger[data-view="list"] .sheet{display:table;width:100%;min-width:730px;table-layout:auto}
+#ledger[data-view="list"] .sheet thead{display:table-header-group}
+#ledger[data-view="list"] .sheet tbody{display:table-row-group;width:auto}
+#ledger[data-view="list"] .sheet tr{display:table-row;margin:0;border-radius:0;overflow:visible}
+#ledger[data-view="list"] .sheet td,#ledger[data-view="list"] .sheet th{display:table-cell;min-height:0;padding:4px 3px;border:1px solid var(--line);white-space:nowrap;vertical-align:middle;font-size:12px}
+#ledger[data-view="list"] .sheet td:before{display:none}
+#ledger[data-view="list"] .sheet td button{min-height:40px;min-width:34px;padding:3px;font-size:13px}
+#ledger[data-view="list"] .sheet td button.done,#ledger[data-view="list"] .sheet td button.notdone{font-size:20px}
+#ledger[data-view="list"] .sheet td input{max-width:60px;min-height:38px;font-size:16px}
+#ledger[data-view="list"] .sheet td.emptyRow{display:table-cell;white-space:normal}
+
+#ledger[data-view="card"] .sheet,#ledger[data-view="card"] .sheet tbody{display:block;width:100%;min-width:0}
+#ledger[data-view="card"] .sheet thead{display:none}
+#ledger[data-view="card"] .sheet tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0;border:1px solid #b8c6d4;border-radius:8px;overflow:hidden}
+#ledger[data-view="card"] .sheet td{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:66px;border-width:0 1px 1px 0}
+#ledger[data-view="card"] .sheet td:before{content:attr(data-label);color:#50657a;font-size:11px;font-weight:500}
+#ledger[data-view="card"] .sheet td button{min-height:40px}
+#ledger[data-view="card"] .sheet td input{width:100%;font-size:16px}
+#ledger[data-view="card"] .sheet td.emptyRow{grid-column:1/-1;min-height:56px}
+}
+@media screen and (orientation:landscape){
+#ledger[data-view="auto"] .sheet{display:table;width:100%;min-width:730px;table-layout:auto}
+#ledger[data-view="auto"] .sheet thead{display:table-header-group}
+#ledger[data-view="auto"] .sheet tbody{display:table-row-group;width:auto}
+#ledger[data-view="auto"] .sheet tr{display:table-row;margin:0;border-radius:0;overflow:visible}
+#ledger[data-view="auto"] .sheet td,#ledger[data-view="auto"] .sheet th{display:table-cell;min-height:0;padding:4px 3px;border:1px solid var(--line);white-space:nowrap;vertical-align:middle;font-size:12px}
+#ledger[data-view="auto"] .sheet td:before{display:none}
+#ledger[data-view="auto"] .sheet td button{min-height:40px;min-width:34px;padding:3px;font-size:13px}
+#ledger[data-view="auto"] .sheet td button.done,#ledger[data-view="auto"] .sheet td button.notdone{font-size:20px}
+#ledger[data-view="auto"] .sheet td input{max-width:60px;min-height:38px;font-size:16px}
+#ledger[data-view="auto"] .sheet td.emptyRow{display:table-cell;white-space:normal}
+
+}
+@media print{.view-controls,#viewHint{display:none!important}}

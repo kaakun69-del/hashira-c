@@ -8,7 +8,7 @@ export function makeWorkbook(jobs){
   const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const cell=(i,n,v,style=0,numeric=false)=>{const address=letters[i]+n,st=' s="'+style+'"';return v===''||v==null?'<c r="'+address+'"'+st+'/>':numeric?'<c r="'+address+'"'+st+'><v>'+v+'</v></c>':'<c r="'+address+'"'+st+' t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>'};
   const serial=v=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(v||''))return null;const t=Date.parse(v+'T00:00:00Z');if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==v||v<'1900-01-01')return null;return (t-Date.UTC(1899,11,31))/86400000+(v>='1900-03-01'?1:0)};
-  const head=['物件','区分','番号','重量(t)','溶接色',...dates,...checks];
+  const head=['物件','区分','番号','重量(t)',...dates,...checks];
   const rows=['<row r="1" ht="26" customHeight="1">'+head.map((v,i)=>cell(i,1,v,1)).join('')+'</row>'];
   let n=1;
   for(const j of jobs){
@@ -16,13 +16,13 @@ export function makeWorkbook(jobs){
     for(const r of j.rows){
       n++;
       const w=r.weight!==''&&r.weight!=null&&Number.isFinite(Number(r.weight))?Number(r.weight):'';
-      let cells=[cell(0,n,j.name),cell(1,n,r.area),cell(2,n,r.number),cell(3,n,w,0,true),cell(4,n,r.color==='red'?'赤':'黒')];
-      dates.forEach((d,k)=>{const v=r.days?.[d]||'',num=serial(v),red=d==='溶接'&&r.color==='red';cells.push(num!==null?cell(5+k,n,num,red?3:2,true):cell(5+k,n,v,v?(red?5:4):0))});
-      checks.forEach((d,k)=>cells.push(cell(8+k,n,r.done?.[d]?'✓':'',r.done?.[d]?4:0)));
+      let cells=[cell(0,n,j.name),cell(1,n,r.area),cell(2,n,r.number),cell(3,n,w,0,true)];
+      dates.forEach((d,k)=>{const v=r.days?.[d]||'',num=serial(v),red=d==='溶接'&&r.color==='red';cells.push(num!==null?cell(4+k,n,num,red?3:2,true):cell(4+k,n,v,v?(red?5:4):0))});
+      checks.forEach((d,k)=>cells.push(cell(7+k,n,r.done?.[d]?'✓':'',r.done?.[d]?4:0)));
       rows.push('<row r="'+n+'">'+cells.join('')+'</row>');
     }
   }
-  const sheet=hdr+'<worksheet xmlns="'+ns+'"><dimension ref="A1:M'+n+'"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="20"/><cols><col min="1" max="1" width="32" customWidth="1"/><col min="2" max="3" width="12" customWidth="1"/><col min="4" max="5" width="11" customWidth="1"/><col min="6" max="8" width="16" customWidth="1"/><col min="9" max="13" width="12" customWidth="1"/></cols><sheetData>'+rows.join('')+'</sheetData><autoFilter ref="A1:M'+n+'"/></worksheet>';
+  const sheet=hdr+'<worksheet xmlns="'+ns+'"><dimension ref="A1:L'+n+'"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="20"/><cols><col min="1" max="1" width="32" customWidth="1"/><col min="2" max="3" width="12" customWidth="1"/><col min="4" max="4" width="11" customWidth="1"/><col min="5" max="7" width="16" customWidth="1"/><col min="8" max="12" width="12" customWidth="1"/></cols><sheetData>'+rows.join('')+'</sheetData><autoFilter ref="A1:L'+n+'"/></worksheet>';
   const font=(color,bold=false)=>'<font>'+(bold?'<b/>':'')+'<sz val="11"/><color rgb="'+color+'"/><name val="Calibri"/><family val="2"/></font>';
   const fill=color=>'<fill><patternFill patternType="solid"><fgColor rgb="'+color+'"/><bgColor indexed="64"/></patternFill></fill>';
   const xf=(f,b,fmt=0)=>'<xf numFmtId="'+fmt+'" fontId="'+f+'" fillId="'+b+'" borderId="0" xfId="0" applyFont="1" applyFill="1"'+(fmt?' applyNumberFormat="1"':'')+' applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>';

@@ -46,7 +46,17 @@ function makeWorkbook(jobs){
       rows.push('<row r="'+n+'">'+cells.join('')+'</row>');
     }
   }
-  const sheet=hdr+'<worksheet xmlns="'+ns+'"><dimension ref="A1:L'+n+'"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="20"/><cols><col min="1" max="1" width="32" customWidth="1"/><col min="2" max="3" width="12" customWidth="1"/><col min="4" max="4" width="11" customWidth="1"/><col min="5" max="7" width="16" customWidth="1"/><col min="8" max="12" width="12" customWidth="1"/></cols><sheetData>'+rows.join('')+'</sheetData><autoFilter ref="A1:L'+n+'"/></worksheet>';
+  const dataEnd=n;
+  const stages=[...dates,...checks];
+  const appendSummary=(label,records)=>{
+    n++;rows.push('<row r="'+n+'">'+cell(0,n,label,1)+cell(1,n,'総本数',1)+stages.map((d,k)=>cell(4+k,n,records.length,1,true)).join('')+'</row>');
+    n++;rows.push('<row r="'+n+'">'+cell(0,n,label,1)+cell(1,n,'完了本数',1)+stages.map((d,k)=>cell(4+k,n,records.filter(r=>k<dates.length?!!r.days?.[d]:r.done?.[d]===true).length,4,true)).join('')+'</row>');
+  };
+  n++;
+  n++;rows.push('<row r="'+n+'">'+cell(0,n,'工程別集計',1)+cell(1,n,'区分',1)+stages.map((d,k)=>cell(4+k,n,d,1)).join('')+'</row>');
+  for(const j of jobs)appendSummary(j.name,j.rows);
+  appendSummary('全物件合計',jobs.flatMap(j=>j.rows));
+  const sheet=hdr+'<worksheet xmlns="'+ns+'"><dimension ref="A1:L'+n+'"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="20"/><cols><col min="1" max="1" width="32" customWidth="1"/><col min="2" max="3" width="12" customWidth="1"/><col min="4" max="4" width="11" customWidth="1"/><col min="5" max="7" width="16" customWidth="1"/><col min="8" max="12" width="12" customWidth="1"/></cols><sheetData>'+rows.join('')+'</sheetData><autoFilter ref="A1:L'+dataEnd+'"/></worksheet>';
   const font=(color,bold=false)=>'<font>'+(bold?'<b/>':'')+'<sz val="11"/><color rgb="'+color+'"/><name val="Calibri"/><family val="2"/></font>';
   const fill=color=>'<fill><patternFill patternType="solid"><fgColor rgb="'+color+'"/><bgColor indexed="64"/></patternFill></fill>';
   const xf=(f,b,fmt=0)=>'<xf numFmtId="'+fmt+'" fontId="'+f+'" fillId="'+b+'" borderId="0" xfId="0" applyFont="1" applyFill="1"'+(fmt?' applyNumberFormat="1"':'')+' applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>';

@@ -47,3 +47,12 @@
 
 }
 @media print{.view-controls,#viewHint{display:none!important}}
+
+/* App-only selected-project stage totals. */
+.stage-summary-table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+.stage-summary-table th,.stage-summary-table td{padding:10px 6px;border:1px solid var(--line);text-align:center;font-size:14px}
+.stage-summary-table thead th{background:#e8eff5;color:#243f59;font-size:12px}
+.stage-summary-table tbody th{background:#f7f9fb;font-weight:600;text-align:left;padding-left:12px}
+.stage-summary-table .stage-summary-done{color:#157b51;font-weight:700}
+.stage-summary-table .all-complete{background:#d9f0df}
+@media print{#stageSummary{display:none!important}}

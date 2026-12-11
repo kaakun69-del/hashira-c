@@ -16,6 +16,12 @@ if fld not in ('大組','溶接','小物付') or jsonb_typeof(x)<>'string' or (x
 if x#>>'{}'<>'' then perform (x#>>'{}')::date;end if;end loop;
 for fld,x in select key,value from jsonb_each(r->'done') loop
 if fld not in ('仕上','検査','社内UT','三者UT','塗装') or jsonb_typeof(x)<>'boolean' then raise exception 'チェックが不正です';end if;end loop;
+if r?'checkDays' then
+if jsonb_typeof(r->'checkDays') is distinct from 'object' then raise exception 'チェック日付が不正です';end if;
+for fld,x in select key,value from jsonb_each(r->'checkDays') loop
+if fld not in ('仕上','検査','社内UT','三者UT','塗装') or jsonb_typeof(x)<>'string' or (x#>>'{}') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' or (r->'done'->fld) is distinct from 'true'::jsonb then raise exception 'チェック日付が不正です';end if;
+perform (x#>>'{}')::date;
+end loop;end if;
 end;$$;
 revoke all on function hashira_private.validate_row(jsonb) from public,anon,authenticated;
 -- Capability-based access: the 128-bit random invitation code is the credential.
@@ -75,7 +81,13 @@ else
 if o?'weight' then r:=jsonb_set(r,'{weight}',o->'weight');summary:=summary||'重量 ';end if;
 if o?'color' then r:=jsonb_set(r,'{color}',o->'color');summary:=summary||'溶接色 ';end if;
 if o?'days' then if jsonb_typeof(o->'days') is distinct from 'object' then raise exception '日付が不正です';end if;for fld,x in select key,value from jsonb_each(o->'days') loop r:=jsonb_set(r,array['days',fld],x,true);summary:=summary||fld||' '||coalesce(nullif(x#>>'{}',''),'取消')||' ';end loop;end if;
-if o?'done' then if jsonb_typeof(o->'done') is distinct from 'object' then raise exception 'チェックが不正です';end if;for fld,x in select key,value from jsonb_each(o->'done') loop r:=jsonb_set(r,array['done',fld],x,true);summary:=summary||fld||case when x='true'::jsonb then ' 完了 ' else ' 取消 ' end;end loop;end if;
+if o?'done' then if jsonb_typeof(o->'done') is distinct from 'object' then raise exception 'チェックが不正です';end if;for fld,x in select key,value from jsonb_each(o->'done') loop if fld not in ('仕上','検査','社内UT','三者UT','塗装') or jsonb_typeof(x)<>'boolean' then raise exception 'チェックが不正です';end if;
+if x='true'::jsonb and (r->'done'->fld) is distinct from 'true'::jsonb then
+if o?'completedOn' and (jsonb_typeof(o->'completedOn') is distinct from 'string' or coalesce(o->>'completedOn','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') then raise exception 'チェック日付が不正です';end if;
+r:=jsonb_set(r,'{checkDays}',coalesce(r->'checkDays','{}'::jsonb)||jsonb_build_object(fld,coalesce(o->>'completedOn',to_char(now() at time zone 'Asia/Tokyo','YYYY-MM-DD'))),true);
+elsif x='false'::jsonb and r?'checkDays' then r:=jsonb_set(r,'{checkDays}',(r->'checkDays')-fld,true);
+end if;
+r:=jsonb_set(r,array['done',fld],x,true);summary:=summary||fld||case when x='true'::jsonb then ' 完了 ' else ' 取消 ' end;end loop;end if;
 perform hashira_private.validate_row(r);
 j:=jsonb_set(j,array['rows',ri::text],r);
 end if;

@@ -25,6 +25,12 @@ end loop;end if;
 end;$$;
 revoke all on function hashira_private.validate_row(jsonb) from public,anon,authenticated;
 -- Capability-based access: the 128-bit random invitation code is the credential.
+create or replace function hashira_private.validate_schedule(e jsonb) returns void language plpgsql set search_path='' as $fn$
+begin
+if jsonb_typeof(e) is distinct from 'object' or jsonb_typeof(e->'id') is distinct from 'string' or coalesce(e->>'id','')='' or length(e->>'id')>100 or jsonb_typeof(e->'area') is distinct from 'string' or (e->>'area') !~ '^([A-Z0-9]+(-[A-Z0-9]+)*)?$' or length(e->>'area')>40 or coalesce(e->>'type','') not in ('積込','搬入','荷受け') or jsonb_typeof(e->'date') is distinct from 'string' or coalesce(e->>'date','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' or jsonb_typeof(e->'note') is distinct from 'string' or length(e->>'note')>500 then raise exception '予定データが不正です';end if;
+perform (e->>'date')::date;
+end;$fn$;
+revoke all on function hashira_private.validate_schedule(jsonb) from public,anon,authenticated;
 create or replace function hashira_private.board(p jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
 declare rid text; code text; act text; actor text; s jsonb; rev bigint; o jsonb; k text; j jsonb; r jsonb; ji int; ri int; mid uuid; summary text; h jsonb; fld text; x jsonb;
 begin
@@ -40,6 +46,11 @@ for j in select value from jsonb_array_elements(s) loop
 if coalesce(j->>'id','')='' or length(j->>'id')>100 or coalesce(j->>'name','')='' or length(j->>'name')>150 or jsonb_typeof(j->'rows') is distinct from 'array' or jsonb_array_length(j->'rows')>3000 then raise exception '物件データが不正です';end if;
 if coalesce(j->>'areaSort','asc') not in ('asc','desc','manual') or (j?'areaOrder' and jsonb_typeof(j->'areaOrder') is distinct from 'array') then raise exception '工区順が不正です';end if;
 for r in select value from jsonb_array_elements(j->'rows') loop perform hashira_private.validate_row(r);end loop;
+if j?'schedule' then
+if jsonb_typeof(j->'schedule') is distinct from 'array' or jsonb_array_length(j->'schedule')>3000 then raise exception '予定数が不正です';end if;
+for x in select value from jsonb_array_elements(j->'schedule') loop perform hashira_private.validate_schedule(x);end loop;
+if exists(select 1 from jsonb_array_elements(j->'schedule') e group by e->>'id' having count(*)>1) then raise exception '予定IDが重複しています';end if;
+end if;
 end loop;
 insert into hashira_private.rooms(id,state) values(rid,s);
 elsif act in ('read','mutate') then
@@ -67,6 +78,21 @@ perform hashira_private.validate_row(r);
 if exists(select 1 from jsonb_array_elements(j->'rows') a where a->>'id'=r->>'id' or (a->>'area'=r->>'area' and a->>'number'=r->>'number')) then raise exception 'この柱は登録済みです';end if;
 if jsonb_array_length(j->'rows')>=3000 then raise exception '柱数の上限です';end if;
 j:=jsonb_set(j,'{rows}',(j->'rows')||jsonb_build_array(r));summary:=summary||(r->>'area')||'工区 '||(r->>'number')||' 柱登録';
+elsif k='schedule' then
+if jsonb_typeof(o->'entries') is distinct from 'array' or jsonb_array_length(o->'entries')>200 or jsonb_typeof(o->'remove') is distinct from 'array' or jsonb_array_length(o->'remove')>200 then raise exception '予定変更が不正です';end if;
+h:=coalesce(j->'schedule','[]'::jsonb);
+for x in select value from jsonb_array_elements(o->'remove') loop
+if jsonb_typeof(x) is distinct from 'string' then raise exception '予定IDが不正です';end if;
+select coalesce(jsonb_agg(e),'[]'::jsonb) into h from jsonb_array_elements(h) e where e->>'id'<>x#>>'{}';
+end loop;
+for x in select value from jsonb_array_elements(o->'entries') loop
+perform hashira_private.validate_schedule(x);
+select ordinality::int-1 into ri from jsonb_array_elements(h) with ordinality where value->>'id'=x->>'id';
+if ri is not null then h:=jsonb_set(h,array[ri::text],x);
+elsif not exists(select 1 from jsonb_array_elements(h) e where e->>'date'=x->>'date' and e->>'area'=x->>'area' and e->>'type'=x->>'type' and e->>'note'=x->>'note') then h:=h||jsonb_build_array(x);end if;
+end loop;
+if jsonb_array_length(h)>3000 then raise exception '予定数の上限です';end if;
+j:=jsonb_set(j,'{schedule}',h,true);summary:=summary||'積込・搬入・荷受け予定更新';
 elsif k='order' then
 if coalesce(o->>'mode','') not in ('asc','desc','manual') then raise exception '工区順が不正です';end if;
 j:=jsonb_set(j,'{areaSort}',to_jsonb(o->>'mode'));

@@ -10,7 +10,7 @@ revoke all on all tables in schema hashira_private from public,anon,authenticate
 create or replace function hashira_private.validate_row(r jsonb) returns void language plpgsql set search_path='' as $$
 declare fld text; x jsonb;
 begin
-if coalesce(r->>'id','')='' or length(r->>'id')>100 or coalesce(r->>'area','') !~ '^[A-Z0-9]+(-[A-Z0-9]+)*$' or coalesce(r->>'number','') !~ '^[A-Z0-9]+(-[A-Z0-9]+)*$' or length(r->>'area')>40 or length(r->>'number')>40 or coalesce(r->>'color','') not in ('red','black') or coalesce(r->>'weight','!') !~ '^([0-9]+(\.[0-9]+)?)?$' or length(r->>'weight')>20 or jsonb_typeof(r->'days') is distinct from 'object' or jsonb_typeof(r->'done') is distinct from 'object' then raise exception '柱データが不正です';end if;
+if coalesce(r->>'id','')='' or length(r->>'id')>100 or jsonb_typeof(r->'area') is distinct from 'string' or (r->>'area') !~ '^([A-Z0-9]+(-[A-Z0-9]+)*)?$' or coalesce(r->>'number','') !~ '^[A-Z0-9]+(-[A-Z0-9]+)*$' or length(r->>'area')>40 or length(r->>'number')>40 or coalesce(r->>'color','') not in ('red','black') or coalesce(r->>'weight','!') !~ '^([0-9]+(\.[0-9]+)?)?$' or length(r->>'weight')>20 or jsonb_typeof(r->'days') is distinct from 'object' or jsonb_typeof(r->'done') is distinct from 'object' then raise exception '柱データが不正です';end if;
 for fld,x in select key,value from jsonb_each(r->'days') loop
 if fld not in ('大組','溶接','小物付') or jsonb_typeof(x)<>'string' or (x#>>'{}') !~ '^(\d{4}-\d{2}-\d{2})?$' then raise exception '日付が不正です';end if;
 if x#>>'{}'<>'' then perform (x#>>'{}')::date;end if;end loop;
@@ -70,7 +70,7 @@ j:=jsonb_set(j,'{rows}',(j->'rows')||jsonb_build_array(r));summary:=summary||(r-
 elsif k='order' then
 if coalesce(o->>'mode','') not in ('asc','desc','manual') then raise exception '工区順が不正です';end if;
 j:=jsonb_set(j,'{areaSort}',to_jsonb(o->>'mode'));
-if o->>'mode'='manual' then if jsonb_typeof(o->'order') is distinct from 'array' or jsonb_array_length(o->'order')>3000 then raise exception '工区順が不正です';end if;for x in select value from jsonb_array_elements(o->'order') loop if jsonb_typeof(x)<>'string' or (x#>>'{}') !~ '^[A-Z0-9]+(-[A-Z0-9]+)*$' then raise exception '工区順が不正です';end if;end loop;j:=jsonb_set(j,'{areaOrder}',o->'order');end if;
+if o->>'mode'='manual' then if jsonb_typeof(o->'order') is distinct from 'array' or jsonb_array_length(o->'order')>3000 then raise exception '工区順が不正です';end if;for x in select value from jsonb_array_elements(o->'order') loop if jsonb_typeof(x)<>'string' or (x#>>'{}') !~ '^([A-Z0-9]+(-[A-Z0-9]+)*)?$' then raise exception '工区順が不正です';end if;end loop;j:=jsonb_set(j,'{areaOrder}',o->'order');end if;
 summary:=summary||'工区順変更';
 elsif k in ('patch','delete') then
 select ordinality::int-1,value into ri,r from jsonb_array_elements(j->'rows') with ordinality where value->>'id'=o->>'rowId';
@@ -78,6 +78,12 @@ if ri is null then raise exception '柱が見つかりません';end if;
 summary:=summary||(r->>'area')||'工区 '||(r->>'number')||' ';
 if k='delete' then j:=jsonb_set(j,'{rows}',(j->'rows')-ri);summary:=summary||'削除';
 else
+if o?'area' then
+if jsonb_typeof(o->'area') is distinct from 'string' or (o->>'area') !~ '^([A-Z0-9]+(-[A-Z0-9]+)*)?$' or length(o->>'area')>40 then raise exception '工区が不正です';end if;
+if exists(select 1 from jsonb_array_elements(j->'rows') a where a->>'id'<>r->>'id' and a->>'area'=o->>'area' and a->>'number'=r->>'number') then raise exception '変更先に同じ柱番号があります';end if;
+summary:=summary||'工区変更 → '||coalesce(nullif(o->>'area',''),'未定')||' ';
+r:=jsonb_set(r,'{area}',o->'area');
+end if;
 if o?'weight' then r:=jsonb_set(r,'{weight}',o->'weight');summary:=summary||'重量 ';end if;
 if o?'color' then r:=jsonb_set(r,'{color}',o->'color');summary:=summary||'溶接色 ';end if;
 if o?'days' then if jsonb_typeof(o->'days') is distinct from 'object' then raise exception '日付が不正です';end if;for fld,x in select key,value from jsonb_each(o->'days') loop r:=jsonb_set(r,array['days',fld],x,true);summary:=summary||fld||' '||coalesce(nullif(x#>>'{}',''),'取消')||' ';end loop;end if;

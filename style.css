@@ -59,7 +59,19 @@
 
 .production-controls{align-items:end;margin:8px 0 12px}.production-controls label{flex:1;min-width:145px}.production-controls input{width:100%}.stage-summary-table .stage-summary-daily{font-weight:700;color:#185a36}.stage-summary-table .stage-unknown{display:block;color:#687789;font-size:10px;font-weight:400}.stage-summary-table thead th{overflow-wrap:anywhere}.stage-summary-table tbody th{padding-left:6px}
 
-.sheet td .area-edit{color:#243f59;text-decoration:underline;text-underline-offset:3px;font-weight:600}.sheet td .area-edit:focus-visible{outline:2px solid #83b1d2}@media screen and (orientation:landscape){#search{display:none!important}}@media print{.sheet td .area-edit{text-decoration:none}}
+.sheet td .area-edit{color:#243f59;font-weight:600}.sheet td .area-edit:focus-visible{outline:2px solid #83b1d2}@media screen and (orientation:landscape){#search{display:none!important}}@media print{.sheet td .area-edit{text-decoration:none}}
 
 /* Separate full-width search and area filter; prevent flex compression. */
 .card-search-row,.area-filter-row{display:block;margin:0 0 10px}.card-search-row label,.area-filter-row label{display:grid;width:100%;gap:4px}.card-search-row input,.area-filter-row select{display:block;width:100%;min-width:0;max-width:100%;font-size:16px}.card-search-row input{min-height:44px;flex:none}@media screen and (orientation:landscape){#cardSearchRow{display:none!important}}@media print{#cardSearchRow,.area-filter-row{display:none!important}}
+
+/* Minimal outlined area edit; clear visual boundary between area groups. */
+#ledger[data-view] .sheet td button.area-edit{width:auto;min-width:54px;max-width:100%;padding:5px 9px;border:1px solid #8293a4;border-radius:2px;background:transparent;color:#243f59;text-decoration:none;font-weight:600;white-space:normal;overflow-wrap:anywhere}
+@media screen{
+#ledger[data-view] .sheet tr.area-divider{margin:16px 0 6px;border:0;border-radius:0;overflow:visible}
+#ledger[data-view] .sheet tr.area-divider td{grid-column:1/-1;display:block;min-height:0;padding:9px 12px;border:0;border-top:3px solid #243f59;background:#e0e8ef;color:#243f59;font-size:14px;font-weight:700;text-align:left;line-height:1.35}
+#ledger[data-view] .sheet tr.area-divider td:before{display:none;content:none}
+#ledger[data-view="list"] .sheet tr.area-divider td{display:table-cell}
+}
+@media screen and (orientation:landscape){#ledger[data-view="auto"] .sheet tr.area-divider td{display:table-cell}}
+@media screen and (min-width:721px) and (orientation:portrait){#ledger[data-view="auto"] .sheet tr.area-divider td{display:table-cell}}
+@media print{#ledger .sheet tr.area-divider{display:none!important}#ledger .sheet td button.area-edit{border:0;padding:0;min-width:0}}

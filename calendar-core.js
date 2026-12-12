@@ -3,7 +3,7 @@ export function calendarKey(e){return JSON.stringify([e.date,e.project,e.area,e.
 export function mergeCalendar(old,op){const result=(old||[]).filter(e=>!(op.remove||[]).includes(e.id));for(const e of op.entries||[]){const i=result.findIndex(x=>x.id===e.id);if(i>=0)result[i]=e;else if(!result.some(x=>calendarKey(x)===calendarKey(e)))result.push(e)}return result}
 
 export function planCalendarDiff(old, incoming, months){
-  const scope=new Set(months),seen=new Set(),fresh=incoming.filter(e=>{const k=calendarKey(e);if(seen.has(k))return false;seen.add(k);return true});
+  const scope=new Set(months),seen=new Set(),fresh=incoming.map(e=>({...e,_matched:false})).filter(e=>{const k=calendarKey(e);if(seen.has(k))return false;seen.add(k);return true});
   const existing=old.filter(e=>scope.has(e.date.slice(0,7))),left=new Map(existing.map(e=>[e.id,e])),pending=[],out=[];let unchanged=0;
   for(const e of fresh){if(e.uncertain){pending.push(e);continue}const match=[...left.values()].find(x=>calendarKey(x)===calendarKey(e));if(match){left.delete(match.id);unchanged++}else pending.push(e)}
   const sameProject=(a,b)=>a.project.normalize('NFKC').replace(/\s+/g,'').toUpperCase()===b.project.normalize('NFKC').replace(/\s+/g,'').toUpperCase();

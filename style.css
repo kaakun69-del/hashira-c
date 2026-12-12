@@ -94,3 +94,5 @@
 #pcQuick{white-space:nowrap}#pcExcelBtn{width:100%;margin:6px 0}#pcApprovedNote,#pcExcelNote{white-space:pre-wrap;overflow-wrap:anywhere}#pcPanel hr{border:0;border-top:1px solid var(--line);margin:14px 0}@media print{#pcQuick{display:none!important}}
 
 #fullCalendar{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}#fullCalendar[hidden]{display:none!important}
+
+.fold-section{padding:10px 14px}.fold-title{margin:0}.fold-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;background:transparent;color:#172b3d;border:0;min-height:42px;padding:6px 0;font-size:16px;font-weight:700}.fold-toggle span{font-size:12px;color:#526577;margin-left:8px}.fold-tools{justify-content:flex-end;margin:8px 0 10px;flex-wrap:wrap}#pillarInputSection #message:empty{display:none}#pillarInputSection #message:not(:empty){padding-top:4px;min-height:0}@media print{#ledgerBody[hidden]{display:block!important}#ledgerSection .fold-title{display:none!important}#ledgerSection .fold-tools{display:none!important}}

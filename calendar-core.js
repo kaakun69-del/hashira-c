@@ -21,3 +21,10 @@ export function planCalendarDiff(old, incoming, months){
 }
 
 export function validateCalendarEntries(entries){if(!Array.isArray(entries)||entries.length>10000)throw Error('カレンダーが不正です');const ids=new Set();return entries.map(e=>{if(!e||typeof e.id!=='string'||!e.id||e.id.length>100||ids.has(e.id)||typeof e.project!=='string'||e.project.length>150||typeof e.area!=='string'||e.area.length>40||!['積込','搬入','荷受け','当番','その他'].includes(e.type)||typeof e.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(e.date)||!Number.isFinite(Date.parse(e.date+'T00:00:00Z'))||new Date(e.date+'T00:00:00Z').toISOString().slice(0,10)!==e.date||typeof e.note!=='string'||e.note.length>500||(e.type==='当番'&&(e.project!==''||!e.note.trim()))||(!['当番','その他'].includes(e.type)&&!e.project.trim()))throw Error('カレンダー予定を確認してください');ids.add(e.id);return {id:e.id,date:e.date,project:e.project,area:e.area,type:e.type,note:e.note}})}
+
+export function parseCalendarImport(raw,month){
+ const text=raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');let data;try{data=JSON.parse(text)}catch{throw Error('JSON形式の読み取り結果を貼り付けてください')}
+ if(!data||data.month!==month||!Array.isArray(data.entries)||data.entries.length>500)throw Error('対象月・予定一覧を確認してください');
+ const items=data.entries.map((e,i)=>{if(!e||typeof e.date!=='string'||!e.date.startsWith(month+'-')||typeof e.project!=='string'||typeof e.area!=='string'||typeof e.type!=='string'||typeof e.note!=='string')throw Error((i+1)+'件目の形式または日付が不正です');return {...e,id:'import-'+i,area:e.area==='全工区'?'ALL':e.area,uncertain:e.uncertain===true}});
+ const valid=validateCalendarEntries(items);return valid.map((e,i)=>({...e,uncertain:items[i].uncertain}));
+}

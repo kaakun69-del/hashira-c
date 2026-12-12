@@ -168,3 +168,46 @@ create or replace function public.hashira_board(p jsonb) returns jsonb language 
 revoke all on function public.hashira_board(jsonb) from public,anon,authenticated;
 grant execute on function public.hashira_board(jsonb) to anon,authenticated;
 notify pgrst,'reload schema';
+
+create table if not exists hashira_private.photo_calendar(
+ room_id text not null references hashira_private.rooms(id), month text not null, id uuid not null, actor text not null, at timestamptz not null default clock_timestamp(), image text not null, geometry jsonb not null, primary key(room_id,month,id));
+create index if not exists photo_calendar_recent on hashira_private.photo_calendar(room_id,month,at desc);
+alter table hashira_private.photo_calendar enable row level security;
+revoke all on hashira_private.photo_calendar from public,anon,authenticated;
+create or replace function hashira_private.photo_board(p jsonb) returns jsonb language plpgsql security definer set search_path='' as $fn$
+declare rid text; mo text; act text; code text; actor text; vid uuid; prev uuid; latest uuid; im text; geo jsonb; result jsonb; v jsonb; lastpos numeric:=-1; pos numeric;
+begin
+if jsonb_typeof(p) is distinct from 'object' or octet_length(p::text)>1700000 then raise exception '画像サイズが大きすぎます';end if;
+code:=p->>'code';mo:=p->>'month';act:=p->>'action';
+if code is null or code !~ '^[a-f0-9]{32}$' or mo is null or mo !~ '^[0-9]{4}-(0[1-9]|1[0-2])$' then raise exception '招待コードまたは年月が不正です';end if;
+rid:=encode(sha256(convert_to(code,'UTF8')),'hex');
+if act='approve' then perform 1 from hashira_private.rooms where id=rid for update;else perform 1 from hashira_private.rooms where id=rid;end if;
+if not found then raise exception '招待コードが違います';end if;
+if act='list' then
+select coalesce(jsonb_agg(jsonb_build_object('id',q.id,'at',q.at,'actor',q.actor) order by q.at desc),'[]'::jsonb) into result from (select id,at,actor from hashira_private.photo_calendar where room_id=rid and month=mo order by at desc limit 50) q;
+return result;
+elsif act='get' then
+vid:=(p->>'id')::uuid;
+select jsonb_build_object('id',id,'month',month,'at',at,'actor',actor,'image',image,'geometry',geometry) into result from hashira_private.photo_calendar where room_id=rid and month=mo and (vid is null or id=vid) order by at desc limit 1;
+return coalesce(result,'null'::jsonb);
+elsif act='approve' then
+actor:=btrim(coalesce(p->>'actor',''));vid:=(p->>'id')::uuid;prev:=(p->>'previous')::uuid;im:=p->>'image';geo:=p->'geometry';
+if actor='' or length(actor)>60 or vid is null or im is null or length(im)>1500000 or im !~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$' or jsonb_typeof(geo) is distinct from 'object' or jsonb_typeof(geo->'bands') is distinct from 'array' or jsonb_array_length(geo->'bands') not between 5 and 7 then raise exception '画像または区切り位置が不正です';end if;
+for v in select value from jsonb_array_elements(geo->'bands') loop
+if jsonb_typeof(v) is distinct from 'number' then raise exception '週の区切りが不正です';end if;
+pos:=(v#>>'{}')::numeric;if pos<0 or pos>1 or pos<=lastpos then raise exception '週の区切りが不正です';end if;lastpos:=pos;
+end loop;
+if exists(select 1 from hashira_private.photo_calendar where room_id=rid and month=mo and id=vid) then return jsonb_build_object('id',vid);end if;
+select id into latest from hashira_private.photo_calendar where room_id=rid and month=mo order by at desc limit 1;
+if latest is distinct from prev then raise exception '他の利用者が更新しました。最新の予定表と比較し直してください';end if;
+if (select count(*) from hashira_private.photo_calendar where room_id=rid)>=600 then raise exception '画像保存上限（600版）です';end if;
+insert into hashira_private.photo_calendar(room_id,month,id,actor,image,geometry) values(rid,mo,vid,actor,im,geo);
+return jsonb_build_object('id',vid);
+else raise exception '操作が不正です';end if;
+end;$fn$;
+revoke all on function hashira_private.photo_board(jsonb) from public,anon,authenticated;
+grant execute on function hashira_private.photo_board(jsonb) to anon,authenticated;
+create or replace function public.hashira_photo_board(p jsonb) returns jsonb language sql security invoker set search_path='' as $fn$select hashira_private.photo_board(p)$fn$;
+revoke all on function public.hashira_photo_board(jsonb) from public,anon,authenticated;
+grant execute on function public.hashira_photo_board(jsonb) to anon,authenticated;
+notify pgrst,'reload schema';

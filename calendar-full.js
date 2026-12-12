@@ -42,5 +42,5 @@ $('fcImportText').onclick=()=>{try{if(!ready())throw Error('共有データを�
 $('fcAiPanel').hidden=false;
 $('fcManualReview').onclick=()=>{if(!ready())return;const m=$('fcScanMonth').value;try{monthWeeks(m);showReview({entries:[],months:[m],warnings:['手動入力モードです。未検出の既存予定は取消しない限り残ります。']});$('fcAddCandidate').click()}catch(e){status(e.message)}};
 $('fullCalToggle').onclick=()=>{const p=$('fullCalPanel');p.hidden=!p.hidden;$('fullCalToggle').textContent=p.hidden?'カレンダーを開く':'閉じる';if(!p.hidden)render()};
-return {render(){if(!$('fullCalPanel').hidden)render()}};
+return {openMonth(m,d){monthWeeks(m);month=m;day=d?.startsWith(m+'-')?d:m+'-01';$('fullCalPanel').hidden=false;$('fullCalToggle').textContent='閉じる';$('fullCalForm').hidden=true;render();$('fullCalendar').scrollIntoView({block:'start'})},render(){if(!$('fullCalPanel').hidden)render()}};
 }

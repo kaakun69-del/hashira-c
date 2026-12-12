@@ -92,3 +92,5 @@
 #ptPanel{border:1px solid #9aafc0;border-radius:6px;padding:10px;margin:10px 0}#ptPanel .pt-source{max-width:100%;overflow:auto;background:#f4f4f4;margin:8px 0}#ptImage{display:block;width:100%;max-width:540px;height:auto;margin:auto}#ptRaw{width:100%;font:inherit;padding:8px}#ptPanel button{min-height:40px}#ptApply{width:100%;margin-top:8px}#ptView{margin-top:8px}#ptExisting .schedule-event{flex-wrap:wrap}
 
 #pcQuick{white-space:nowrap}#pcExcelBtn{width:100%;margin:6px 0}#pcApprovedNote,#pcExcelNote{white-space:pre-wrap;overflow-wrap:anywhere}#pcPanel hr{border:0;border-top:1px solid var(--line);margin:14px 0}@media print{#pcQuick{display:none!important}}
+
+#fullCalendar{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}#fullCalendar[hidden]{display:none!important}

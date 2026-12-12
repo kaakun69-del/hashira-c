@@ -2,6 +2,7 @@
 create schema if not exists hashira_private;
 revoke all on schema hashira_private from public,anon,authenticated;
 create table if not exists hashira_private.rooms(id text primary key,state jsonb not null default '[]',revision bigint not null default 0,updated_at timestamptz not null default now());
+alter table hashira_private.rooms add column if not exists calendar jsonb not null default '[]'::jsonb;
 create table if not exists hashira_private.changes(room_id text not null references hashira_private.rooms(id),mutation_id uuid not null,actor text not null,summary text not null,at timestamptz not null default now(),primary key(room_id,mutation_id));
 create index if not exists hashira_changes_recent on hashira_private.changes(room_id,at desc);
 alter table hashira_private.rooms enable row level security;
@@ -31,8 +32,14 @@ if jsonb_typeof(e) is distinct from 'object' or jsonb_typeof(e->'id') is distinc
 perform (e->>'date')::date;
 end;$fn$;
 revoke all on function hashira_private.validate_schedule(jsonb) from public,anon,authenticated;
+create or replace function hashira_private.validate_calendar(e jsonb) returns void language plpgsql set search_path='' as $fn$
+begin
+if jsonb_typeof(e) is distinct from 'object' or jsonb_typeof(e->'id') is distinct from 'string' or coalesce(e->>'id','')='' or length(e->>'id')>100 or jsonb_typeof(e->'project') is distinct from 'string' or length(e->>'project')>150 or jsonb_typeof(e->'area') is distinct from 'string' or length(e->>'area')>40 or coalesce(e->>'type','') not in ('積込','搬入','荷受け','当番','その他') or jsonb_typeof(e->'date') is distinct from 'string' or coalesce(e->>'date','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' or jsonb_typeof(e->'note') is distinct from 'string' or length(e->>'note')>500 or (e->>'type'='当番' and (e->>'project'<>'' or e->>'note'='')) or (e->>'type' not in ('当番','その他') and e->>'project'='') then raise exception 'カレンダー予定が不正です';end if;
+perform (e->>'date')::date;
+end;$fn$;
+revoke all on function hashira_private.validate_calendar(jsonb) from public,anon,authenticated;
 create or replace function hashira_private.board(p jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
-declare rid text; code text; act text; actor text; s jsonb; rev bigint; o jsonb; k text; j jsonb; r jsonb; ji int; ri int; mid uuid; summary text; h jsonb; fld text; x jsonb;
+declare rid text; code text; act text; actor text; s jsonb; rev bigint; o jsonb; k text; j jsonb; r jsonb; ji int; ri int; mid uuid; summary text; h jsonb; fld text; x jsonb; cal jsonb;
 begin
 if p is null or jsonb_typeof(p)<>'object' or octet_length(p::text)>12000000 then raise exception '入力サイズが不正です';end if;
 code:=p->>'code';act:=p->>'action';actor:=btrim(coalesce(p->>'actor',''));
@@ -52,9 +59,13 @@ for x in select value from jsonb_array_elements(j->'schedule') loop perform hash
 if exists(select 1 from jsonb_array_elements(j->'schedule') e group by e->>'id' having count(*)>1) then raise exception '予定IDが重複しています';end if;
 end if;
 end loop;
-insert into hashira_private.rooms(id,state) values(rid,s);
+cal:=coalesce(p->'calendar','[]'::jsonb);
+if jsonb_typeof(cal) is distinct from 'array' or jsonb_array_length(cal)>10000 then raise exception 'カレンダー件数が不正です';end if;
+for x in select value from jsonb_array_elements(cal) loop perform hashira_private.validate_calendar(x);end loop;
+if exists(select 1 from jsonb_array_elements(cal) e group by e->>'id' having count(*)>1) then raise exception '予定IDが重複しています';end if;
+insert into hashira_private.rooms(id,state,calendar) values(rid,s,cal);
 elsif act in ('read','mutate') then
-if act='mutate' then select state,revision into s,rev from hashira_private.rooms where id=rid for update;
+if act='mutate' then select state,revision,calendar into s,rev,cal from hashira_private.rooms where id=rid for update;
 else select state,revision into s,rev from hashira_private.rooms where id=rid;end if;
 if not found then raise exception '招待コードが違います';end if;
 if act='mutate' then
@@ -63,7 +74,21 @@ mid:=(p->>'mutationId')::uuid;if mid is null then raise exception '変更IDが�
 if not exists(select 1 from hashira_private.changes where room_id=rid and mutation_id=mid) then
 o:=p->'op';k:=o->>'kind';
 if jsonb_typeof(o) is distinct from 'object' then raise exception '変更内容が不正です';end if;
-if k='job' then
+if k='calendar' then
+if jsonb_typeof(o->'entries') is distinct from 'array' or jsonb_array_length(o->'entries')>500 or jsonb_typeof(o->'remove') is distinct from 'array' or jsonb_array_length(o->'remove')>500 then raise exception 'カレンダー変更が不正です';end if;
+for x in select value from jsonb_array_elements(o->'remove') loop
+if jsonb_typeof(x) is distinct from 'string' then raise exception '予定IDが不正です';end if;
+select coalesce(jsonb_agg(e),'[]'::jsonb) into cal from jsonb_array_elements(cal) e where e->>'id'<>x#>>'{}';
+end loop;
+for x in select value from jsonb_array_elements(o->'entries') loop
+perform hashira_private.validate_calendar(x);
+select ordinality::int-1 into ri from jsonb_array_elements(cal) with ordinality where value->>'id'=x->>'id';
+if ri is not null then cal:=jsonb_set(cal,array[ri::text],x);
+elsif not exists(select 1 from jsonb_array_elements(cal) e where e-'id'=x-'id') then cal:=cal||jsonb_build_array(x);end if;
+end loop;
+if jsonb_array_length(cal)>10000 or octet_length(cal::text)>4000000 then raise exception 'カレンダー保存容量の上限です';end if;
+summary:='全体カレンダー更新';
+elsif k='job' then
 j:=o->'job';if coalesce(j->>'id','')='' or length(j->>'id')>100 or coalesce(j->>'name','')='' or length(j->>'name')>150 then raise exception '物件名が不正です';end if;
 if exists(select 1 from jsonb_array_elements(s) a where a->>'id'=j->>'id' or a->>'name'=j->>'name') then raise exception '同じ物件が登録されています';end if;
 if jsonb_array_length(s)>=100 then raise exception '物件数の上限です';end if;
@@ -127,14 +152,14 @@ else raise exception '不明な操作です';end if;
 s:=jsonb_set(s,array[ji::text],j);
 end if;
 if octet_length(s::text)>12000000 then raise exception '保存容量の上限です';end if;
-update hashira_private.rooms set state=s,revision=revision+1,updated_at=now() where id=rid;
+update hashira_private.rooms set state=s,calendar=cal,revision=revision+1,updated_at=now() where id=rid;
 insert into hashira_private.changes(room_id,mutation_id,actor,summary) values(rid,mid,actor,left(summary,1000));
 end if;
 end if;
 else raise exception '不明な操作です';end if;
-select state,revision into s,rev from hashira_private.rooms where id=rid;
+select state,revision,calendar into s,rev,cal from hashira_private.rooms where id=rid;
 select coalesce(jsonb_agg(jsonb_build_object('actor',q.actor,'summary',q.summary,'at',q.at) order by q.at desc),'[]'::jsonb) into h from (select ch.actor,ch.summary,ch.at from hashira_private.changes ch where ch.room_id=rid order by ch.at desc limit 30) q;
-return jsonb_build_object('jobs',s,'revision',rev,'history',h);
+return jsonb_build_object('jobs',s,'revision',rev,'history',h,'calendar',cal);
 end;$$;
 revoke all on function hashira_private.board(jsonb) from public,anon,authenticated;
 grant usage on schema hashira_private to anon,authenticated;

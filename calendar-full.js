@@ -41,6 +41,6 @@ $('fcSharePhoto').onclick=async()=>{if(!photoFile){status('写真を選択して
 $('fcImportText').onclick=()=>{try{if(!ready())throw Error('共有データを確認してください');const m=$('fcScanMonth').value;monthWeeks(m);const result=parseCalendarImport($('fcAiText').value,m);showReview({entries:result,months:[m],warnings:['画像読取結果を原本と照合してください。未検出の予定は取消しない限り残ります。']});status('取り込み候補 '+result.length+'件。差分を確認してください。')}catch(e){status(e.message)}};
 $('fcAiPanel').hidden=false;
 $('fcManualReview').onclick=()=>{if(!ready())return;const m=$('fcScanMonth').value;try{monthWeeks(m);showReview({entries:[],months:[m],warnings:['手動入力モードです。未検出の既存予定は取消しない限り残ります。']});$('fcAddCandidate').click()}catch(e){status(e.message)}};
-$('fullCalToggle').onclick=()=>{const p=$('fullCalPanel');p.hidden=!p.hidden;$('fullCalToggle').textContent=p.hidden?'カレンダーを開く':'閉じる';if(!p.hidden)render()};
-return {openMonth(m,d){monthWeeks(m);month=m;day=d?.startsWith(m+'-')?d:m+'-01';$('fullCalPanel').hidden=false;$('fullCalToggle').textContent='閉じる';$('fullCalForm').hidden=true;render();$('fullCalendar').scrollIntoView({block:'start'})},render(){if(!$('fullCalPanel').hidden)render()}};
+$('fullCalToggle').onclick=()=>{$('fullCalPanel').hidden=true;$('fullCalendar').hidden=true};
+return {openMonth(m,d){monthWeeks(m);month=m;day=d?.startsWith(m+'-')?d:m+'-01';$('pcPanel').hidden=false;$('pcToggle').textContent='閉じる';$('fullCalendar').hidden=false;$('fullCalPanel').hidden=false;$('fullCalToggle').textContent='閉じる';$('fullCalForm').hidden=true;render();$('fullCalendar').scrollIntoView({block:'start'})},render(){if(!$('fullCalPanel').hidden)render()}};
 }

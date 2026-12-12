@@ -1,7 +1,7 @@
 import {dates,checks,area,number,parse,norm,apply,areas,validateJobs} from './core.js?v=14';
 import {initSchedule} from './schedule.js?v=15';
 import {initFullCalendar} from './calendar-full.js?v=17';
-import {initPhotoCalendar} from './photo-calendar.js?v=18';
+import {initPhotoCalendar} from './photo-calendar.js?v=19';
 import {mergeCalendar,validateCalendarEntries} from './calendar-core.js?v=17';
 const $=id=>document.getElementById(id),uid=()=>crypto.randomUUID(),get=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}},put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 let localCalendar=get('hashira-full-calendar',[]),fullCalUI=null,photoCalUI=null,local=get('hashira-local',[]),session=get('hashira-session',null),config=window.HASHIRA_CONFIG,board=null,pending=session?get('hashira-outbox-'+session.code,[]):[],sending=false,reading=false,entering=false,active=get('hashira-active',''),selected='',filter='all',error='',dateTarget=null,recognition=null;

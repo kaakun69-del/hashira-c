@@ -1,7 +1,7 @@
 import {dates,checks,area,number,parse,norm,apply,areas,validateJobs} from './core.js?v=14';
 import {initSchedule} from './schedule.js?v=15';
-import {initFullCalendar} from './calendar-full.js?v=17';
-import {initPhotoCalendar} from './photo-calendar.js?v=19';
+import {initFullCalendar} from './calendar-full.js?v=20';
+import {initPhotoCalendar} from './photo-calendar.js?v=20';
 import {mergeCalendar,validateCalendarEntries} from './calendar-core.js?v=17';
 const $=id=>document.getElementById(id),uid=()=>crypto.randomUUID(),get=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}},put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 let localCalendar=get('hashira-full-calendar',[]),fullCalUI=null,photoCalUI=null,local=get('hashira-local',[]),session=get('hashira-session',null),config=window.HASHIRA_CONFIG,board=null,pending=session?get('hashira-outbox-'+session.code,[]):[],sending=false,reading=false,entering=false,active=get('hashira-active',''),selected='',filter='all',error='',dateTarget=null,recognition=null;
@@ -108,5 +108,5 @@ excelButton.onclick=()=>{
 $('csv').onclick=()=>{const esc=v=>'"'+String(v??'').replace(/^[=+@\-]/,"'$&").replace(/"/g,'""')+'"';let lines=[['物件','区分','番号','重量(t)','溶接色',...dates,...checks]];for(const j of jobs())for(const r of j.rows)lines.push([j.name,r.area,r.number,r.weight,r.color,...dates.map(x=>r.days?.[x]||''),...checks.map(x=>r.done?.[x]?'✓':'')]);download('柱工程管理-'+today()+'.csv','\ufeff'+lines.map(x=>x.map(esc).join(',')).join('\r\n'),'text/csv;charset=utf-8')};$('import').onchange=async e=>{try{if(session)throw Error('共有から退出して端末内モードで取り込んでください');const file=e.target.files[0];if(!file)return;const raw=JSON.parse(await file.text()),v=validateJobs(Array.isArray(raw)?raw:raw.jobs),cal=Array.isArray(raw)?null:validateCalendarEntries(raw.calendar??[]);if(confirm('端末内データを置き換えますか？先にJSON保存をおすすめします。')){if(cal!==null){put('hashira-full-calendar',cal);localCalendar=cal}put('hashira-local',v);local=v;active='';filter='all';render()}}catch(e){message(e.message)}finally{$('import').value=''}};
 scheduleUI=initSchedule({job,commit,today,uid,ready:()=>!session||!!board});
 fullCalUI=initFullCalendar({entries:calendarEntries,jobs,commit,today,uid,ready:()=>!session||!!board});
-photoCalUI=initPhotoCalendar({today,uid,scope:()=>session?'shared:'+session.code:'local',remote:photoRpc,ready:()=>!session||!!board});
+photoCalUI=initPhotoCalendar({today,uid,scope:()=>session?'shared:'+session.code:'local',remote:photoRpc,ready:()=>!session||!!board,entries:calendarEntries,jobs,commit,showCalendar:(m,d)=>fullCalUI.openMonth(m,d)});
 window.addEventListener('online',()=>void refresh());document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh()});setInterval(()=>{if(session&&!document.hidden)void refresh()},5000);window.addEventListener('beforeunload',e=>{if(pending.length){e.preventDefault();e.returnValue=''}});render();if(session)void refresh();if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{});

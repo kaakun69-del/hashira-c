@@ -16,7 +16,7 @@ function render(){
 function move(n){const d=new Date(month+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);month=d.toISOString().slice(0,7);day=month+'-01';$('fullCalForm').hidden=true;render()}
 function openForm(e){if(!ready()){status('共有データを確認してください');return}formId=e?.id||'';$('fcDate').value=e?.date||day;$('fcProject').value=e?.project||'';$('fcArea').value=e?.area==='ALL'?'全工区':e?.area||'';$('fcType').value=e?.type||'積込';$('fcNote').value=e?.note||'';$('fcDelete').hidden=!e;$('fullCalForm').hidden=false;$('fullCalForm').scrollIntoView({block:'nearest'})}
 function clean(e){const type=e.type;return validateCalendarEntries([{id:e.id,date:e.date,project:type==='当番'?'':String(e.project||'').trim(),area:type==='当番'?'':String(e.area||'').trim().normalize('NFKC').replace(/^全工区$/,'ALL').replace(/工区$/,''),type,note:String(e.note||'').trim()}])[0]}
-function applyChange(es,remove){if(!ready())throw Error('共有データを確認してください');commit({kind:'calendar',entries:es,remove});render()}
+function applyChange(es,remove){if(!ready())throw Error('共有データを確認してください');if(commit({kind:'calendar',entries:es,remove})===false)throw Error('保存に失敗しました');render()}
 $('fullCalPrev').onclick=()=>move(-1);$('fullCalNext').onclick=()=>move(1);$('fullCalToday').onclick=()=>{day=today();month=day.slice(0,7);render()};$('fullCalAdd').onclick=()=>openForm();
 $('fcCancel').onclick=()=>{$('fullCalForm').hidden=true};
 $('fullCalForm').onsubmit=e=>{e.preventDefault();try{const x=clean({id:formId||uid(),date:$('fcDate').value,project:$('fcProject').value,area:$('fcArea').value,type:$('fcType').value,note:$('fcNote').value});applyChange([x],[]);day=x.date;month=day.slice(0,7);$('fullCalForm').hidden=true;render();status('予定を反映しました。共有時は保存状態も確認してください。')}catch(e){status(e.message)}};

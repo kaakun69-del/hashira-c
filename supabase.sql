@@ -184,11 +184,11 @@ rid:=encode(sha256(convert_to(code,'UTF8')),'hex');
 if act='approve' then perform 1 from hashira_private.rooms where id=rid for update;else perform 1 from hashira_private.rooms where id=rid;end if;
 if not found then raise exception '招待コードが違います';end if;
 if act='list' then
-select coalesce(jsonb_agg(jsonb_build_object('id',q.id,'at',q.at,'actor',q.actor) order by q.at desc),'[]'::jsonb) into result from (select id,at,actor from hashira_private.photo_calendar where room_id=rid and month=mo order by at desc limit 50) q;
+select coalesce(jsonb_agg(jsonb_build_object('id',q.id,'at',q.at,'actor',q.actor) order by q.at desc),'[]'::jsonb) into result from (select pc.id,pc.at,pc.actor from hashira_private.photo_calendar pc where pc.room_id=rid and pc.month=mo order by pc.at desc limit 50) q;
 return result;
 elsif act='get' then
 vid:=(p->>'id')::uuid;
-select jsonb_build_object('id',id,'month',month,'at',at,'actor',actor,'image',image,'geometry',geometry) into result from hashira_private.photo_calendar where room_id=rid and month=mo and (vid is null or id=vid) order by at desc limit 1;
+select jsonb_build_object('id',pc.id,'month',pc.month,'at',pc.at,'actor',pc.actor,'image',pc.image,'geometry',pc.geometry) into result from hashira_private.photo_calendar pc where pc.room_id=rid and pc.month=mo and (vid is null or pc.id=vid) order by pc.at desc limit 1;
 return coalesce(result,'null'::jsonb);
 elsif act='approve' then
 actor:=btrim(coalesce(p->>'actor',''));vid:=(p->>'id')::uuid;prev:=(p->>'previous')::uuid;im:=p->>'image';geo:=p->'geometry';

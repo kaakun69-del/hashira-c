@@ -110,3 +110,5 @@
 }
 @media print{#ledger .sheet tr.area-stage-head{display:none!important}}
 #buildVersion{font-size:10px;color:#687789;display:block;text-align:right;margin-top:4px}
+
+#excelDialog{width:420px}#excelDialog select{font-size:16px}#excelDialog .line button{flex:1}#excelScopeNote{margin:0;font-weight:600;overflow-wrap:anywhere}

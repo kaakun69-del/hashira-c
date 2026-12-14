@@ -1,4 +1,5 @@
-import {dates,checks,area,number,parse,norm,apply,areas,validateJobs,sectionValue,detectSection,sectionOf,sectionLabel,sectionList,samePillar} from './core.js?v=28';
+import {dates,checks,area,number,parse,norm,apply,areas,validateJobs,sectionValue,detectSection,sectionOf,sectionLabel,sectionList,samePillar} from './core.js?v=31';
+import {makeWorkbook} from './workbook-export.js?v=31';
 import {initFullCalendar} from './calendar-full.js?v=22';
 import {initPhotoCalendar} from './photo-calendar.js?v=21';
 import {mergeCalendar,validateCalendarEntries} from './calendar-core.js?v=17';
@@ -23,7 +24,7 @@ function renderStageSummary(j,rows){const body=$('stageSummaryBody'),scope=$('st
 function areaLabel(a){return a?a+'工区':'未定'}
 function editArea(j,r){const input=prompt(r.number+' の工区を入力（空欄で未定）',r.area);if(input===null)return;const a=input.trim()===''?'':area(input);if(a===null){alert('工区を確認してください。例：1 / A-2');return}if(a===r.area)return;const current=jobs().find(t=>t.id===j.id);if(current?.rows.some(t=>t.id!==r.id&&samePillar(current,t,{...r,area:a}))){alert('変更先に同じ柱番号があります。');return}if(filter!=='all'&&filter!==a)filter='all';selected=r.id;openRow(j,{...r,area:a});commit({kind:'patch',jobId:j.id,rowId:r.id,area:a})}
 function ledgerIsTable(){const v=$('ledger').dataset.view;return v==='list'||(v==='auto'&&(matchMedia('(orientation: landscape)').matches||matchMedia('(min-width: 721px)').matches))}
-function syncStageHeadings(){if($('buildVersion'))$('buildVersion').textContent='更新版 v30';const ledger=$('ledger'),table=ledgerIsTable();ledger.dataset.stageLayout=table?'table':'card';for(const row of ledger.querySelectorAll('.area-stage-head'))row.style.setProperty('display',table?'table-row':'none');}
+function syncStageHeadings(){if($('buildVersion'))$('buildVersion').textContent='更新版 v31';const ledger=$('ledger'),table=ledgerIsTable();ledger.dataset.stageLayout=table?'table':'card';for(const row of ledger.querySelectorAll('.area-stage-head'))row.style.setProperty('display',table?'table-row':'none');}
 function canSearchCards(){return matchMedia('(orientation: portrait)').matches&&$('ledger').dataset.view!=='list'}
 const openAreas=new Set(),partPrefs=new Map(),groupPrefs=new Map();
 function jobScope(j){return JSON.stringify([session?.code||'local',j?.id||''])}
@@ -60,55 +61,6 @@ $('addSection').onclick=()=>{const j=job();if(!j?.sectionMode)return;const input
 for(const [id,v] of [['groupArea','area'],['groupPart','part']])$(id).onclick=()=>{const j=job();if(j){groupPrefs.set(jobScope(j),v);render()}};
 $('number').addEventListener('input',updateSectionHint);$('sectionInput').addEventListener('input',updateSectionHint);
 $('settings').onclick=()=>{$('share').hidden=!$('share').hidden};$('actor').value=session?.actor||'';$('invite').value=session?.code||'';$('create').onclick=()=>void enter(true);$('join').onclick=()=>void enter(false);$('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText(session.code);$('status').textContent='招待コードをコピーしました'}catch{$('status').textContent='招待コードを手動でコピーしてください'}};$('refresh').onclick=()=>void refresh();$('leave').onclick=()=>{if(pending.length){$('status').textContent='未保存の変更を再送してください';return}if(confirm('共有から退出しますか？共有データは残ります。')){session=null;put('hashira-session',null);board=null;active='';filter='all';error='';$('invite').value='';render()}};$('newJob').onclick=()=>{$('jobForm').hidden=!$('jobForm').hidden};$('jobForm').onsubmit=e=>{e.preventDefault();const name=$('jobName').value.trim();if(!name)return;if(jobs().some(j=>j.name===name)){message('同名の物件があります');return}const id=uid();active=id;filter='all';commit({kind:'job',job:{id,name,rows:[],areaSort:'asc',areaOrder:[],sectionMode:$('newSectionMode').checked,sections:[]}});$('jobName').value='';$('newSectionMode').checked=false;$('jobForm').hidden=true};$('job').onchange=e=>{active=e.target.value;put('hashira-active',active);filter='all';selected='';$('sectionInput').value='';render()};$('rowForm').onsubmit=e=>{e.preventDefault();const j=job(),a=$('area').value.trim()===''?'':area($('area').value),n=number($('number').value);let w;try{w=weight($('weight').value)}catch(e){message(e.message);return}if(!j||a===null||!n){message('物件・工区・柱番号を確認してください');return}const sec=resolveEntrySection(j,n,sectionValue($('sectionInput').value));if(sec===null){message('節番号を確認してください');return}const row={id:uid(),area:a,number:n,section:sec,weight:w,color:'black',days:{},done:{}};const old=j.rows.find(r=>samePillar(j,r,row));if(old){selected=old.id;openRow(j,old);message('登録済みです');render();return}if(j.rows.length>=3000){message('柱数の上限（3000本）です');return}selected=row.id;openRow(j,row);filter='all';$('search').value='';if(commit({kind:'row',jobId:j.id,row})){$('number').value='';$('weight').value='';$('sectionInput').value='';updateSectionHint();message('柱を追加しました')}};$('convert').onclick=()=>convert($('speech').value);$('speech').onkeydown=e=>{if(e.key==='Enter')convert(e.target.value)};$('mic').onclick=()=>{if(recognition){recognition.stop();return}const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){message('キーボードのマイクをご利用ください');return}let r=new R();recognition=r;r.lang='ja-JP';r.maxAlternatives=5;r.interimResults=true;r.onstart=()=>{$('mic').textContent='停止';message('聞き取り中…')};r.onresult=e=>{const a=e.results[e.resultIndex];let t=a[0].transcript;for(let i=0;i<a.length;i++)if(parseSectionSpeech(a[i].transcript)){t=a[i].transcript;break}$('speech').value=t;if(a.isFinal)convert(t)};r.onerror=e=>message('音声認識：'+e.error+'。キーボード音声入力も利用できます');r.onend=()=>{recognition=null;$('mic').textContent='🎙 音声入力'};try{r.start()}catch{recognition=null;message('マイクを起動できません')}};$('filter').onchange=e=>{filter=e.target.value;if(filter!=='all')openArea(job(),filter);render()};$('search').oninput=render;$('order').onclick=()=>{$('orderPanel').hidden=!$('orderPanel').hidden;render()};$('print').onclick=()=>window.print();$('today').onclick=()=>{$('dateValue').value=today()};if($('tomorrow'))$('tomorrow').onclick=()=>{$('dateValue').value=today(1)};if($('productionDay')){$('productionDay').value=today();$('productionDay').onchange=()=>{const j=job();renderStageSummary(j,summaryRows(j))};for(const [id,offset] of [['productionYesterday',-1],['productionToday',0],['productionTomorrow',1]])$(id).onclick=()=>{$('productionDay').value=today(offset);const j=job();renderStageSummary(j,summaryRows(j))}};$('clearDate').onclick=()=>{$('dateValue').value=''};$('closeDate').onclick=()=>$('dateDialog').close();$('dateForm').onsubmit=e=>{e.preventDefault();if(!dateTarget)return;const {stage,...target}=dateTarget;const op={kind:'patch',...target,days:{[stage]:$('dateValue').value}};if(stage==='溶接')op.color=document.querySelector('input[name=color]:checked').value;$('dateDialog').close();commit(op)};$('historyToggle').onclick=()=>{$('history').hidden=!$('history').hidden;renderHistory()};
-// Offline Excel workbook export; generated entirely on the device.
-function makeWorkbook(jobs){
-  const dates=['大組','溶接','小物付'],checks=['仕上','検査','社内UT','三者UT','塗装'];
-  const xml=s=>String(s??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
-  const hdr='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-  const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-  const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-  const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  const cell=(i,n,v,style=0,numeric=false)=>{const address=letters[i]+n,st=' s="'+style+'"';return v===''||v==null?'<c r="'+address+'"'+st+'/>':numeric?'<c r="'+address+'"'+st+'><v>'+v+'</v></c>':'<c r="'+address+'"'+st+' t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>'};
-  const serial=v=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(v||''))return null;const t=Date.parse(v+'T00:00:00Z');if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==v||v<'1900-01-01')return null;return (t-Date.UTC(1899,11,31))/86400000+(v>='1900-03-01'?1:0)};
-  const hasSections=jobs.some(j=>j.sectionMode),lastCol=hasSections?'M':'L';const head=['物件','区分','番号','重量(t)',...dates,...checks,...(hasSections?['節']:[])];
-  const rows=['<row r="1" ht="26" customHeight="1">'+head.map((v,i)=>cell(i,1,v,1)).join('')+'</row>'];
-  let n=1;
-  for(const j of jobs){
-    if(!j.rows.length){n++;rows.push('<row r="'+n+'">'+cell(0,n,j.name)+ '</row>');continue}
-    for(const r of j.rows){
-      n++;
-      const w=r.weight!==''&&r.weight!=null&&Number.isFinite(Number(r.weight))?Number(r.weight):'';
-      let cells=[cell(0,n,j.name),cell(1,n,r.area),cell(2,n,r.number),cell(3,n,w,0,true)];
-      dates.forEach((d,k)=>{const v=r.days?.[d]||'',num=serial(v),red=d==='溶接'&&r.color==='red';cells.push(num!==null?cell(4+k,n,num,red?3:2,true):cell(4+k,n,v,v?(red?5:4):0))});
-      checks.forEach((d,k)=>cells.push(cell(7+k,n,r.done?.[d]?'✓':'',r.done?.[d]?4:0)));if(hasSections)cells.push(cell(12,n,j.sectionMode?sectionLabel(sectionOf(r)):''));
-      rows.push('<row r="'+n+'">'+cells.join('')+'</row>');
-    }
-  }
-  const dataEnd=n;
-  const sheet=hdr+'<worksheet xmlns="'+ns+'"><dimension ref="A1:'+lastCol+n+'"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="20"/><cols><col min="1" max="1" width="32" customWidth="1"/><col min="2" max="3" width="12" customWidth="1"/><col min="4" max="4" width="11" customWidth="1"/><col min="5" max="7" width="16" customWidth="1"/><col min="8" max="12" width="12" customWidth="1"/>'+(hasSections?'<col min="13" max="13" width="12" customWidth="1"/>':'')+'</cols><sheetData>'+rows.join('')+'</sheetData><autoFilter ref="A1:'+lastCol+dataEnd+'"/></worksheet>';
-  const font=(color,bold=false)=>'<font>'+(bold?'<b/>':'')+'<sz val="11"/><color rgb="'+color+'"/><name val="Calibri"/><family val="2"/></font>';
-  const fill=color=>'<fill><patternFill patternType="solid"><fgColor rgb="'+color+'"/><bgColor indexed="64"/></patternFill></fill>';
-  const xf=(f,b,fmt=0)=>'<xf numFmtId="'+fmt+'" fontId="'+f+'" fillId="'+b+'" borderId="0" xfId="0" applyFont="1" applyFill="1"'+(fmt?' applyNumberFormat="1"':'')+' applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>';
-  const styles=hdr+'<styleSheet xmlns="'+ns+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy/mm/dd"/></numFmts><fonts count="4">'+font('FF172B3D')+font('FFFFFFFF',true)+font('FFBD252C',true)+font('FF157B51',true)+'</fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+fill('FF243F59')+fill('FFD9F0DF')+'</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6">'+xf(0,0)+xf(1,2)+xf(0,3,164)+xf(2,3,164)+xf(3,3)+xf(2,3)+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
-  const types=hdr+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
-  const rels=items=>hdr+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+items.map(([id,type,target])=>'<Relationship Id="'+id+'" Type="'+rel+'/'+type+'" Target="'+target+'"/>').join('')+'</Relationships>';
-  const files={'[Content_Types].xml':types,'_rels/.rels':rels([['rId1','officeDocument','xl/workbook.xml']]),'xl/workbook.xml':hdr+'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><bookViews><workbookView/></bookViews><sheets><sheet name="工程表" sheetId="1" r:id="rId1"/></sheets></workbook>','xl/_rels/workbook.xml.rels':rels([['rId1','worksheet','worksheets/sheet1.xml'],['rId2','styles','styles.xml']]),'xl/styles.xml':styles,'xl/worksheets/sheet1.xml':sheet};
-  // ZIP store mode, UTF-8, CRC32; no network or external dependencies.
-  const utf=s=>{let a=[];for(const c of s){let x=c.codePointAt(0);if(x<=127)a.push(x);else if(x<=2047)a.push(192|(x>>6),128|(x&63));else if(x<=65535)a.push(224|(x>>12),128|((x>>6)&63),128|(x&63));else a.push(240|(x>>18),128|((x>>12)&63),128|((x>>6)&63),128|(x&63))}return Uint8Array.from(a)};
-  const crc32=b=>{let c=0xffffffff;for(const x of b){c^=x;for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (c^0xffffffff)>>>0};
-  const bytes=(size,fn)=>{const a=new Uint8Array(size);fn(new DataView(a.buffer));return a};
-  const u16=(d,i,v)=>d.setUint16(i,v,true),u32=(d,i,v)=>d.setUint32(i,v,true);
-  const chunks=[],directory=[];let offset=0,dirsize=0;
-  for(const [name,content] of Object.entries(files)){
-    const f=utf(name),data=utf(content),crc=crc32(data);
-    const local=bytes(30,d=>{u32(d,0,0x04034b50);u16(d,4,20);u16(d,6,0x800);u16(d,12,33);u32(d,14,crc);u32(d,18,data.length);u32(d,22,data.length);u16(d,26,f.length)});
-    const central=bytes(46,d=>{u32(d,0,0x02014b50);u16(d,4,20);u16(d,6,20);u16(d,8,0x800);u16(d,14,33);u32(d,16,crc);u32(d,20,data.length);u32(d,24,data.length);u16(d,28,f.length);u32(d,42,offset)});
-    chunks.push(local,f,data);directory.push(central,f);offset+=local.length+f.length+data.length;dirsize+=central.length+f.length;
-  }
-  const end=bytes(22,d=>{u32(d,0,0x06054b50);u16(d,8,Object.keys(files).length);u16(d,10,Object.keys(files).length);u32(d,12,dirsize);u32(d,16,offset)});
-  const out=new Uint8Array(offset+dirsize+end.length);let pos=0;for(const part of [...chunks,...directory,end]){out.set(part,pos);pos+=part.length}return out;
-}
-
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}$('export').onclick=()=>download('柱工程管理-'+today()+'.json',JSON.stringify({version:2,jobs:jobs(),calendar:calendarEntries()},null,2),'application/json');// Keep the download within the original tap's user activation.
 let excelObjectURL=null;
 if($('excel')){
@@ -127,7 +79,7 @@ excelButton.onclick=()=>{
   exportScope=session?.code||null;
   excelProject.replaceChildren(...all.map(j=>opt('job:'+j.id,j.name+'（'+j.rows.length+'本）')),opt('all','全物件を一括出力'));
   excelProject.value='job:'+(job()?.id||all[0].id);
-  updateExcelFilters();excelDialog.showModal();
+  $('excelLayout').checked=true;updateExcelFilters();excelDialog.showModal();
 };
 excelProject.onchange=updateExcelFilters;$('excelPart').onchange=updateExcelScope;$('excelArea').onchange=updateExcelScope;
 $('excelCancel').onclick=()=>excelDialog.close();
@@ -139,7 +91,7 @@ $('excelForm').onsubmit=e=>{
     if(!chosen.length||(!chosen.some(j=>j.rows.length)&&($('excelPart').value!=='all'||$('excelArea').value!=='all')))throw Error('選択した物件が見つかりません。選び直してください。');
     const safeName=s=>String(s).replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').trim().replace(/[. ]+$/,'').slice(0,80)||'物件';
     const filename='柱工程管理-'+(excelProject.value==='all'?'全物件':safeName(chosen[0].name))+(excelProject.value!=='all'&&$('excelPart').value!=='all'?'-'+sectionLabel($('excelPart').value):'')+(excelProject.value!=='all'&&$('excelArea').value!=='all'?'-'+safeName(areaLabel($('excelArea').value.slice(5))):'')+'-'+today()+'.xlsx';
-    const bytes=makeWorkbook(chosen);
+    const bytes=makeWorkbook(chosen,{sectionOf,sectionLabel,layout:$('excelLayout').checked});
     const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const nextUrl=URL.createObjectURL(blob);
     if(excelObjectURL)URL.revokeObjectURL(excelObjectURL);

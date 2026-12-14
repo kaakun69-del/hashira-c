@@ -20,27 +20,39 @@ const sheets=[],refs=new Map(),unplaced=[];
 let n=1;const listHead=['物件','区分','番号','重量(t)',...stages,...(hasSections?['節']:[]),'配置連携ID','溶接色'],keyIndex=listHead.length-2,colorIndex=listHead.length-1,listRows=[row(1,listHead.map((v,i)=>cell(i,1,v,head)),26)];
 for(const j of jobs){if(!j.rows.length){n++;listRows.push(row(n,[cell(0,n,j.name),cell(keyIndex,n,n)]));continue}for(const r of j.rows){n++;refs.set(JSON.stringify([j.id,r.id]),n);const w=r.weight!==''&&r.weight!=null&&Number.isFinite(Number(r.weight))?Number(r.weight):'';const c=[cell(0,n,j.name),cell(1,n,r.area),cell(2,n,r.number),cell(3,n,w)];for(let k=0;k<8;k++){const v=val(r,k),red=k===1&&r.color==='red';c.push(cell(4+k,n,v,v==='未'?(k<3?notDoneDate:notDone):k<3?(red?redDate:doneDate):(red?redDone:done)))}if(hasSections)c.push(cell(12,n,j.sectionMode?sectionLabel(sectionOf(r)):''));c.push(cell(keyIndex,n,n),cell(colorIndex,n,r.color==='red'?'red':'black'));listRows.push(row(n,c))}}
 sheets.push({name:'工程一覧',xml:ws(listRows,[32,12,22,12,...Array(3).fill(15),...Array(5).fill(12),...(hasSections?[12]:[]),{width:12,hidden:true},{width:12,hidden:true}],n,{filter:`A1:${addr(listHead.length-1,n)}`,cf:n>1?conditional(`E2:L${n}`,`AND(COLUMN()=6,$${col(colorIndex)}2="red",E2<>"未",E2<>"")`,0)+conditional(`E2:L${n}`,'AND($C2<>"",OR(E2="未",E2=""))',1)+conditional(`E2:L${n}`,'AND($C2<>"",E2<>"未",E2<>"")',2):''})});
-function xy(number){const s=String(number??'').toUpperCase(),m=s.match(/X(\d{1,9})Y(\d{1,9})$/);if(!m||[...s.matchAll(/X\d+Y\d+/g)].length!==1)return null;return {x:Number(m[1]),y:Number(m[2])}}
+function xy(number,sectionMode=false){
+ const s=String(number??'').normalize('NFKC').toUpperCase().trim();
+ const m=s.match(/X(\d{1,9})Y(\d{1,9})$/);
+ if(m&&[...s.matchAll(/X\d+Y\d+/g)].length===1)return {x:Number(m[1]),y:Number(m[2]),kind:'xy'};
+ // A plain number-letter mark is a grid coordinate, not a section number.
+ const t=sectionMode?s.replace(/^[1-9]\d{0,14}(?:-|C)(?=\d+[A-Z]+$)/,''):s;
+ const short=t.match(/^(\d{1,9})([A-Z]{1,3})$/);
+ if(!short)return null;
+ let y=0;for(const c of short[2])y=y*26+c.charCodeAt(0)-64;
+ return {x:Number(short[1]),y,kind:'na'};
+}
+function axisLetter(n){let s='';for(;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s}
 if(layout)for(const [ji,j] of jobs.entries()){
 const areas=[...new Set(j.rows.map(r=>r.area))].sort((a,b)=>a.localeCompare(b,'en',{numeric:true})),groups=new Map();
-for(const r of j.rows){const p=xy(r.number),section=j.sectionMode?sectionOf(r):'all';if(!p){unplaced.push([j,r,'X・Y座標を判別できません']);continue}if(!groups.has(section))groups.set(section,[]);groups.get(section).push({r,...p})}
-const allPoints=[...groups.values()].flat(),axes=(points,k)=>{const a=[...new Set(points.map(p=>p[k]))].sort((a,b)=>a-b);if(!a.length)return a;const first=a[0]===0?0:1,last=a[a.length-1];return last-first<100?Array.from({length:last-first+1},(_,i)=>first+i):a};
-for(const [section,items] of [...groups].sort((a,b)=>Number(a[0]||0)-Number(b[0]||0))){
-const xs=axes(allPoints,'x'),ys=axes(allPoints,'y').reverse(),grid=new Map();
+for(const r of j.rows){const p=xy(r.number,j.sectionMode),section=j.sectionMode?sectionOf(r):'all';if(!p){unplaced.push([j,r,'通り芯の座標を判別できません']);continue}const key=JSON.stringify([section,p.kind]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push({r,...p})}
+const allPoints=[...groups.values()].flat(),mixedKinds=new Set(allPoints.map(p=>p.kind)).size>1,axes=(points,k)=>{const a=[...new Set(points.map(p=>p[k]))].sort((a,b)=>a-b);if(!a.length)return a;const first=a[0]===0?0:1,last=a[a.length-1];return last-first<100?Array.from({length:last-first+1},(_,i)=>first+i):a};
+for(const [group,items] of [...groups].sort((a,b)=>{const [sa,ka]=JSON.parse(a[0]),[sb,kb]=JSON.parse(b[0]);return Number(sa==='all'?0:sa)-Number(sb==='all'?0:sb)||ka.localeCompare(kb)})){
+const [section,kind]=JSON.parse(group),points=allPoints.filter(p=>p.kind===kind),numericLetter=kind==='na';
+const xs=axes(points,'x'),ys=axes(points,'y').reverse(),grid=new Map();
 for(const p of items){const key=p.x+','+p.y;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(p.r)}
 const lanes=ys.map(y=>Math.max(...xs.map(x=>grid.get(x+','+y)?.length||0),1)),height=lanes.reduce((a,b)=>a+b*11,0);
 // Protect phone memory and Excel limits; retain every row in the list.
 if(xs.length>500||height>30000||xs.length*height>250000){for(const {r} of items)unplaced.push([j,r,'座標範囲が大きいため工程一覧に収録']);continue}
 const w=[9,...xs.flatMap(()=>[12,14])],last=col(w.length-1),rows=[],merges=[`A1:${last}1`,`A2:${last}2`];
 rows.push(row(1,[cell(0,1,j.name+' ／ '+(section==='all'?'柱配置図':sectionLabel(section)+' 柱配置図'),title)],28));
-rows.push(row(2,[cell(0,2,'X：左から若番　Y：下から若番　赤文字＝未完了　工区は背景色で区別　空欄＝登録なし　工程一覧から自動反映',note)],24));
+rows.push(row(2,[cell(0,2,(numericLetter?'横：1,2,3…（左から）　縦：A,B,C…（下から）':'X：左から若番　Y：下から若番')+'　赤文字＝未完了　工区は背景色で区別　空欄＝登録なし　工程一覧から自動反映',note)],24));
 let rn=3;
 const ref=(r,k)=>{const key=refs.get(JSON.stringify([j.id,r.id])),c=col(k),kc=col(keyIndex);return `INDEX(工程一覧!$${c}$2:$${c}$${n},MATCH(${key},工程一覧!$${kc}$2:$${kc}$${n},0))`};
 for(let yi=0;yi<ys.length;yi++){
 const y=ys[yi],start=rn;merges.push(`A${start}:A${start+lanes[yi]*11-1}`);
 for(let slot=0;slot<lanes[yi];slot++){
 for(let line=0;line<11;line++,rn++){
-const cells=[];if(rn===start)cells.push(cell(0,rn,'Y'+y,axis));else cells.push(cell(0,rn,'',axis));
+const cells=[];if(rn===start)cells.push(cell(0,rn,numericLetter?axisLetter(y):'Y'+y,axis));else cells.push(cell(0,rn,'',axis));
 for(let xi=0;xi<xs.length;xi++){
 const i=1+xi*2,r=grid.get(xs[xi]+','+y)?.[slot];if(!r){cells.push(cell(i,rn,'',blank),cell(i+1,rn,'',blank));continue}
 const s=mapStyles[areas.indexOf(r.area)%palette.length];
@@ -53,8 +65,8 @@ rows.push(row(rn,cells,line===0?26:line===1?25:line===10?6:19))
 }
 }
 }
-const bottom=[cell(0,rn,'通り芯',axis)];xs.forEach((x,i)=>{const k=1+i*2;merges.push(`${addr(k,rn)}:${addr(k+1,rn)}`);bottom.push(cell(k,rn,'X'+x,axis),cell(k+1,rn,'',axis))});rows.push(row(rn,bottom,25));
-sheets.push({name:('配置_'+(ji+1)+'_'+(section==='all'?'全体':sectionLabel(section))).slice(0,31),xml:ws(rows,w,rn,{merges,freeze:2,landscape:true,cf:conditional(`B3:${last}${rn-1}`,'B3="未"',0)+conditional(`B3:${last}${rn-1}`,'AND(B3<>"未",B3<>"")',3)})});
+const bottom=[cell(0,rn,'通り芯',axis)];xs.forEach((x,i)=>{const k=1+i*2;merges.push(`${addr(k,rn)}:${addr(k+1,rn)}`);bottom.push(cell(k,rn,numericLetter?String(x):'X'+x,axis),cell(k+1,rn,'',axis))});rows.push(row(rn,bottom,25));
+sheets.push({name:('配置_'+(ji+1)+'_'+(section==='all'?'全体':sectionLabel(section))+(mixedKinds?(numericLetter?'_数字英字':'_XY'):'')).slice(0,31),xml:ws(rows,w,rn,{merges,freeze:2,landscape:true,cf:conditional(`B3:${last}${rn-1}`,'B3="未"',0)+conditional(`B3:${last}${rn-1}`,'AND(B3<>"未",B3<>"")',3)})});
 }
 }
 if(unplaced.length){const rows=[row(1,['物件','節','工区','柱番号','理由','工程一覧の行'].map((v,i)=>cell(i,1,v,head)),26)];unplaced.forEach(([j,r,why],i)=>{const n=i+2;rows.push(row(n,[j.name,j.sectionMode?sectionLabel(sectionOf(r)):'',areaName(r.area),r.number,why,refs.get(JSON.stringify([j.id,r.id]))].map((v,k)=>cell(k,n,v)) ))});sheets.push({name:'座標要確認',xml:ws(rows,[32,12,12,22,48,18],rows.length,{filter:`A1:F${rows.length}`})})}

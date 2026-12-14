@@ -100,12 +100,13 @@
 @media screen{#ledger .sheet tr.area-folded{display:none!important}}
 #ledger[data-view] .sheet tr.area-divider td{padding:0 8px}#ledger[data-view] .sheet tr.area-divider .area-fold{display:block;width:100%;min-height:44px;padding:9px 4px;text-align:left;font-size:14px;font-weight:700;color:#243f59;background:transparent;border:0;border-radius:0}#ledger[data-view] .sheet tr.area-divider .area-fold:disabled{opacity:1;cursor:default}
 
-/* Repeat column headings immediately below each expanded area in table view. */
-#ledger .sheet tr.area-stage-head{display:none!important}
+/* Stage headings follow the expanded area, in table layout only. */
 @media screen{
 #ledger .sheet thead{display:none!important}
-#ledger[data-view="list"] .sheet tr.area-stage-head{display:table-row!important}
-#ledger .sheet tr.area-stage-head th{background:#e8eff5;color:#243f59;font-weight:700;text-align:center;white-space:nowrap;padding:6px 3px;border:1px solid var(--line);font-size:12px}
+#ledger .sheet tr.area-stage-head{display:none}
+#ledger[data-stage-layout="table"] .sheet tr.area-stage-head{display:table-row!important;margin:0;border:0}
+#ledger[data-stage-layout="card"] .sheet tr.area-stage-head{display:none!important}
+#ledger .sheet tr.area-stage-head th{display:table-cell;background:#e8eff5;color:#243f59;font-weight:700;text-align:center;white-space:nowrap;padding:6px 3px;border:1px solid var(--line);font-size:12px}
 }
-@media screen and (orientation:landscape),screen and (min-width:721px) and (orientation:portrait){#ledger[data-view="auto"] .sheet tr.area-stage-head{display:table-row!important}}
 @media print{#ledger .sheet tr.area-stage-head{display:none!important}}
+#buildVersion{font-size:10px;color:#687789;display:block;text-align:right;margin-top:4px}

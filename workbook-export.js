@@ -13,28 +13,29 @@ const xfs=[];const style=(f,b,num=0,border=0,align='center')=>{const i=xfs.lengt
 const normal=style(0,0),head=style(1,2,0,1),doneDate=style(0,3,164,1),redDate=style(2,3,164,1),done=style(0,3,0,1),redDone=style(2,3,0,1),notDone=style(2,4,0,1),axis=style(4,5,0,1),blank=style(0,0,0,1),title=style(3,0),note=style(0,0,0,0,'left');
 const mapStyles=palette.map((_,i)=>({label:style(0,i+6,0,1,'left'),value:style(0,i+6,0,1),date:style(0,i+6,165,1),pillar:style(3,i+6,0,1)}));
 const row=(n,c,h=20)=>`<row r="${n}" ht="${h}" customHeight="1">${c.join('')}</row>`;
-const widths=arr=>'<cols>'+arr.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols>';
+const widths=arr=>'<cols>'+arr.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${typeof w==='object'?w.width:w}" customWidth="1"${typeof w==='object'&&w.hidden?' hidden="1"':''}/>`).join('')+'</cols>';
 const conditional=(range,formula,dxf=0)=>`<conditionalFormatting sqref="${range}"><cfRule type="expression" dxfId="${dxf}" priority="${dxf+1}"><formula>${xml(formula)}</formula></cfRule></conditionalFormatting>`;
 const ws=(rows,w,maxRow,{merges=[],filter='',cf='',freeze=1,landscape=false}={})=>hdr+`<worksheet xmlns="${ns}"><dimension ref="A1:${addr(w.length-1,maxRow)}"/><sheetViews><sheetView workbookViewId="0"${landscape?' showGridLines="0"':''}><pane ySplit="${freeze}" topLeftCell="A${freeze+1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${freeze+1}" sqref="A${freeze+1}"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="20"/>${widths(w)}<sheetData>${rows.join('')}</sheetData>${filter?`<autoFilter ref="${filter}"/>`:''}${merges.length?`<mergeCells count="${merges.length}">${merges.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:''}${cf}${landscape?'<pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/><pageSetup paperSize="8" orientation="landscape" fitToWidth="1" fitToHeight="0"/>':''}</worksheet>`;
 const sheets=[],refs=new Map(),unplaced=[];
-let n=1;const listHead=['物件','区分','番号','重量(t)',...stages,...(hasSections?['節']:[])],listRows=[row(1,listHead.map((v,i)=>cell(i,1,v,head)),26)];
-for(const j of jobs){if(!j.rows.length){n++;listRows.push(row(n,[cell(0,n,j.name)]));continue}for(const r of j.rows){n++;refs.set(JSON.stringify([j.id,r.id]),n);const w=r.weight!==''&&r.weight!=null&&Number.isFinite(Number(r.weight))?Number(r.weight):'';const c=[cell(0,n,j.name),cell(1,n,r.area),cell(2,n,r.number),cell(3,n,w)];for(let k=0;k<8;k++){const v=val(r,k),red=k===1&&r.color==='red';c.push(cell(4+k,n,v,v==='未'?notDone:typeof v==='number'?(red?redDate:doneDate):red?redDone:done))}if(hasSections)c.push(cell(12,n,j.sectionMode?sectionLabel(sectionOf(r)):''));listRows.push(row(n,c))}}
-sheets.push({name:'工程一覧',xml:ws(listRows,[32,12,22,12,...Array(3).fill(15),...Array(5).fill(12),...(hasSections?[12]:[])],n,{filter:`A1:${addr(listHead.length-1,n)}`,cf:n>1?conditional(`E2:L${n}`,'OR(E2="未",E2="")',1)+conditional(`E2:L${n}`,'AND(E2<>"未",E2<>"")',2):''})});
+let n=1;const listHead=['物件','区分','番号','重量(t)',...stages,...(hasSections?['節']:[]),'配置連携ID'],keyIndex=listHead.length-1,listRows=[row(1,listHead.map((v,i)=>cell(i,1,v,head)),26)];
+for(const j of jobs){if(!j.rows.length){n++;listRows.push(row(n,[cell(0,n,j.name),cell(keyIndex,n,n)]));continue}for(const r of j.rows){n++;refs.set(JSON.stringify([j.id,r.id]),n);const w=r.weight!==''&&r.weight!=null&&Number.isFinite(Number(r.weight))?Number(r.weight):'';const c=[cell(0,n,j.name),cell(1,n,r.area),cell(2,n,r.number),cell(3,n,w)];for(let k=0;k<8;k++){const v=val(r,k),red=k===1&&r.color==='red';c.push(cell(4+k,n,v,k<3?(red?redDate:doneDate):(red?redDone:done)))}if(hasSections)c.push(cell(12,n,j.sectionMode?sectionLabel(sectionOf(r)):''));c.push(cell(keyIndex,n,n));listRows.push(row(n,c))}}
+sheets.push({name:'工程一覧',xml:ws(listRows,[32,12,22,12,...Array(3).fill(15),...Array(5).fill(12),...(hasSections?[12]:[]),{width:12,hidden:true}],n,{filter:`A1:${addr(listHead.length-1,n)}`,cf:n>1?conditional(`E2:L${n}`,'OR(E2="未",E2="")',1)+conditional(`E2:L${n}`,'AND(E2<>"未",E2<>"")',2):''})});
 function xy(number){const s=String(number??'').toUpperCase(),m=s.match(/X(\d{1,9})Y(\d{1,9})$/);if(!m||[...s.matchAll(/X\d+Y\d+/g)].length!==1)return null;return {x:Number(m[1]),y:Number(m[2])}}
 if(layout)for(const [ji,j] of jobs.entries()){
 const areas=[...new Set(j.rows.map(r=>r.area))].sort((a,b)=>a.localeCompare(b,'en',{numeric:true})),groups=new Map();
 for(const r of j.rows){const p=xy(r.number),section=j.sectionMode?sectionOf(r):'all';if(!p){unplaced.push([j,r,'X・Y座標を判別できません']);continue}if(!groups.has(section))groups.set(section,[]);groups.get(section).push({r,...p})}
+const allPoints=[...groups.values()].flat(),axes=(points,k)=>{const a=[...new Set(points.map(p=>p[k]))].sort((a,b)=>a-b);if(!a.length)return a;const first=a[0]===0?0:1,last=a[a.length-1];return last-first<100?Array.from({length:last-first+1},(_,i)=>first+i):a};
 for(const [section,items] of [...groups].sort((a,b)=>Number(a[0]||0)-Number(b[0]||0))){
-const xs=[...new Set(items.map(r=>r.x))].sort((a,b)=>a-b),ys=[...new Set(items.map(r=>r.y))].sort((a,b)=>b-a),grid=new Map();
+const xs=axes(allPoints,'x'),ys=axes(allPoints,'y').reverse(),grid=new Map();
 for(const p of items){const key=p.x+','+p.y;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(p.r)}
 const lanes=ys.map(y=>Math.max(...xs.map(x=>grid.get(x+','+y)?.length||0),1)),height=lanes.reduce((a,b)=>a+b*11,0);
 // Protect phone memory and Excel limits; retain every row in the list.
 if(xs.length>500||height>30000||xs.length*height>250000){for(const {r} of items)unplaced.push([j,r,'座標範囲が大きいため工程一覧に収録']);continue}
 const w=[9,...xs.flatMap(()=>[12,14])],last=col(w.length-1),rows=[],merges=[`A1:${last}1`,`A2:${last}2`];
 rows.push(row(1,[cell(0,1,j.name+' ／ '+(section==='all'?'柱配置図':sectionLabel(section)+' 柱配置図'),title)],28));
-rows.push(row(2,[cell(0,2,'X：左から若番　Y：下から若番　赤文字＝未完了　工区は背景色で区別　工程一覧から自動反映',note)],24));
+rows.push(row(2,[cell(0,2,'X：左から若番　Y：下から若番　赤文字＝未完了　工区は背景色で区別　空欄＝登録なし　工程一覧から自動反映',note)],24));
 let rn=3;
-const ref=(r,k)=>'工程一覧!'+addr(k,refs.get(JSON.stringify([j.id,r.id])));
+const ref=(r,k)=>{const key=refs.get(JSON.stringify([j.id,r.id])),c=col(k),kc=col(keyIndex);return `INDEX(工程一覧!$${c}$2:$${c}$${n},MATCH(${key},工程一覧!$${kc}$2:$${kc}$${n},0))`};
 for(let yi=0;yi<ys.length;yi++){
 const y=ys[yi],start=rn;merges.push(`A${start}:A${start+lanes[yi]*11-1}`);
 for(let slot=0;slot<lanes[yi];slot++){

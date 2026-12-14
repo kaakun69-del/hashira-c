@@ -23,7 +23,7 @@ function renderStageSummary(j,rows){const body=$('stageSummaryBody'),scope=$('st
 function areaLabel(a){return a?a+'工区':'未定'}
 function editArea(j,r){const input=prompt(r.number+' の工区を入力（空欄で未定）',r.area);if(input===null)return;const a=input.trim()===''?'':area(input);if(a===null){alert('工区を確認してください。例：1 / A-2');return}if(a===r.area)return;const current=jobs().find(t=>t.id===j.id);if(current?.rows.some(t=>t.id!==r.id&&t.area===a&&t.number===r.number)){alert('変更先に同じ柱番号があります。');return}if(filter!=='all'&&filter!==a)filter='all';selected=r.id;commit({kind:'patch',jobId:j.id,rowId:r.id,area:a})}
 function ledgerIsTable(){const v=$('ledger').dataset.view;return v==='list'||(v==='auto'&&(matchMedia('(orientation: landscape)').matches||matchMedia('(min-width: 721px)').matches))}
-function syncStageHeadings(){if($('buildVersion'))$('buildVersion').textContent='更新版 v26';const ledger=$('ledger'),table=ledgerIsTable();ledger.dataset.stageLayout=table?'table':'card';for(const row of ledger.querySelectorAll('.area-stage-head'))row.style.setProperty('display',table?'table-row':'none');}
+function syncStageHeadings(){if($('buildVersion'))$('buildVersion').textContent='更新版 v27';const ledger=$('ledger'),table=ledgerIsTable();ledger.dataset.stageLayout=table?'table':'card';for(const row of ledger.querySelectorAll('.area-stage-head'))row.style.setProperty('display',table?'table-row':'none');}
 function canSearchCards(){return matchMedia('(orientation: portrait)').matches&&$('ledger').dataset.view!=='list'}
 const openAreas=new Set();
 function areaFoldKey(j,a){return JSON.stringify([session?.code||'local',j?.id||'',a])}
@@ -96,19 +96,38 @@ let excelObjectURL=null;
 if($('excel')){
 const excelButton=$('excel');
 const feedback=el('div');feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');feedback.style.cssText='margin:8px 0;font-size:13px;overflow-wrap:anywhere';excelButton.parentElement.after(feedback);
+const excelDialog=$('excelDialog'),excelProject=$('excelProject'),excelScopeNote=$('excelScopeNote');
+let exportScope=null;
+function selectedExcelJobs(all,value){return value==='all'?all:all.filter(j=>'job:'+j.id===value)}
+function updateExcelScope(){const chosen=selectedExcelJobs(jobs(),excelProject.value);excelScopeNote.textContent=chosen.length+'物件・'+chosen.reduce((n,j)=>n+j.rows.length,0)+'本（全工区）';$('excelRun').disabled=!chosen.length}
 excelButton.onclick=()=>{
+  if(session&&!board){feedback.textContent='共有データを取得してから、もう一度押してください。';return}
+  const all=jobs();if(!all.length){feedback.textContent='出力する物件がありません。';return}
+  exportScope=session?.code||null;
+  excelProject.replaceChildren(...all.map(j=>opt('job:'+j.id,j.name+'（'+j.rows.length+'本）')),opt('all','全物件を一括出力'));
+  excelProject.value='job:'+(job()?.id||all[0].id);
+  updateExcelScope();excelDialog.showModal();
+};
+excelProject.onchange=updateExcelScope;
+$('excelCancel').onclick=()=>excelDialog.close();
+$('excelForm').onsubmit=e=>{
+  e.preventDefault();
   try{
-    if(session&&!board){feedback.textContent='共有データを取得してから、もう一度押してください。';return}
-    if(excelObjectURL){URL.revokeObjectURL(excelObjectURL);excelObjectURL=null}
-    const filename='柱工程管理-'+today()+'.xlsx';
-    const bytes=makeWorkbook(jobs());
+    if(exportScope!==(session?.code||null)||session&&!board)throw Error('共有先が変わりました。物件を選び直してください。');
+    const chosen=selectedExcelJobs(jobs(),excelProject.value);
+    if(!chosen.length)throw Error('選択した物件が見つかりません。選び直してください。');
+    const safeName=s=>String(s).replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').trim().replace(/[. ]+$/,'').slice(0,80)||'物件';
+    const filename='柱工程管理-'+(excelProject.value==='all'?'全物件':safeName(chosen[0].name))+'-'+today()+'.xlsx';
+    const bytes=makeWorkbook(chosen);
     const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
-    excelObjectURL=URL.createObjectURL(blob);
+    const nextUrl=URL.createObjectURL(blob);
+    if(excelObjectURL)URL.revokeObjectURL(excelObjectURL);
+    excelObjectURL=nextUrl;
     const link=el('a','Excelファイルをダウンロード');link.href=excelObjectURL;link.download=filename;link.style.cssText='display:inline-block;padding:9px 12px;margin:6px 0;border:1px solid #217346;border-radius:6px;color:#217346;background:white;font-weight:600';
-    const note=el('div','Excelファイルを作成しました（'+jobs().length+'物件）。保存されない場合は下のリンクを押してください。');
+    const note=el('div','Excelファイルを作成しました（'+chosen.length+'物件・'+chosen.reduce((n,j)=>n+j.rows.length,0)+'本）。保存されない場合は下のリンクを押してください。');
     feedback.replaceChildren(note,link,el('div',filename));
-    link.click();
-  }catch(e){feedback.textContent='Excel出力に失敗しました：'+e.message}
+    excelDialog.close();link.click();
+  }catch(e){excelScopeNote.textContent='Excel出力に失敗しました：'+e.message}
 };
 }
 $('csv').onclick=()=>{const esc=v=>'"'+String(v??'').replace(/^[=+@\-]/,"'$&").replace(/"/g,'""')+'"';let lines=[['物件','区分','番号','重量(t)','溶接色',...dates,...checks]];for(const j of jobs())for(const r of j.rows)lines.push([j.name,r.area,r.number,r.weight,r.color,...dates.map(x=>r.days?.[x]||''),...checks.map(x=>r.done?.[x]?'✓':'')]);download('柱工程管理-'+today()+'.csv','\ufeff'+lines.map(x=>x.map(esc).join(',')).join('\r\n'),'text/csv;charset=utf-8')};$('import').onchange=async e=>{try{if(session)throw Error('共有から退出して端末内モードで取り込んでください');const file=e.target.files[0];if(!file)return;const raw=JSON.parse(await file.text()),v=validateJobs(Array.isArray(raw)?raw:raw.jobs),cal=Array.isArray(raw)?null:validateCalendarEntries(raw.calendar??[]);if(confirm('端末内データを置き換えますか？先にJSON保存をおすすめします。')){if(cal!==null){put('hashira-full-calendar',cal);localCalendar=cal}put('hashira-local',v);local=v;active='';filter='all';render()}}catch(e){message(e.message)}finally{$('import').value=''}};

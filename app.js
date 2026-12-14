@@ -1,5 +1,5 @@
 import {dates,checks,area,number,parse,norm,apply,areas,validateJobs,sectionValue,detectSection,sectionOf,sectionLabel,sectionList,samePillar} from './core.js?v=31';
-import {makeWorkbook} from './workbook-export.js?v=31';
+import {makeWorkbook} from './workbook-export.js?v=32';
 import {initFullCalendar} from './calendar-full.js?v=22';
 import {initPhotoCalendar} from './photo-calendar.js?v=21';
 import {mergeCalendar,validateCalendarEntries} from './calendar-core.js?v=17';
@@ -24,7 +24,7 @@ function renderStageSummary(j,rows){const body=$('stageSummaryBody'),scope=$('st
 function areaLabel(a){return a?a+'工区':'未定'}
 function editArea(j,r){const input=prompt(r.number+' の工区を入力（空欄で未定）',r.area);if(input===null)return;const a=input.trim()===''?'':area(input);if(a===null){alert('工区を確認してください。例：1 / A-2');return}if(a===r.area)return;const current=jobs().find(t=>t.id===j.id);if(current?.rows.some(t=>t.id!==r.id&&samePillar(current,t,{...r,area:a}))){alert('変更先に同じ柱番号があります。');return}if(filter!=='all'&&filter!==a)filter='all';selected=r.id;openRow(j,{...r,area:a});commit({kind:'patch',jobId:j.id,rowId:r.id,area:a})}
 function ledgerIsTable(){const v=$('ledger').dataset.view;return v==='list'||(v==='auto'&&(matchMedia('(orientation: landscape)').matches||matchMedia('(min-width: 721px)').matches))}
-function syncStageHeadings(){if($('buildVersion'))$('buildVersion').textContent='更新版 v31';const ledger=$('ledger'),table=ledgerIsTable();ledger.dataset.stageLayout=table?'table':'card';for(const row of ledger.querySelectorAll('.area-stage-head'))row.style.setProperty('display',table?'table-row':'none');}
+function syncStageHeadings(){if($('buildVersion'))$('buildVersion').textContent='更新版 v32';const ledger=$('ledger'),table=ledgerIsTable();ledger.dataset.stageLayout=table?'table':'card';for(const row of ledger.querySelectorAll('.area-stage-head'))row.style.setProperty('display',table?'table-row':'none');}
 function canSearchCards(){return matchMedia('(orientation: portrait)').matches&&$('ledger').dataset.view!=='list'}
 const openAreas=new Set(),partPrefs=new Map(),groupPrefs=new Map();
 function jobScope(j){return JSON.stringify([session?.code||'local',j?.id||''])}
@@ -69,7 +69,7 @@ const feedback=el('div');feedback.setAttribute('role','status');feedback.setAttr
 const excelDialog=$('excelDialog'),excelProject=$('excelProject'),excelScopeNote=$('excelScopeNote');
 let exportScope=null;
 function selectedExcelJobs(all,value){return value==='all'?all:all.filter(j=>'job:'+j.id===value)}
-function excelChosen(){const all=selectedExcelJobs(jobs(),excelProject.value);if(excelProject.value==='all')return all;const a=$('excelArea').value,p=$('excelPart').value;return all.map(j=>({...j,rows:j.rows.filter(r=>(a==='all'||'area:'+r.area===a)&&(!j.sectionMode||p==='all'||sectionOf(r)===p))}))}
+function excelChosen(){const all=selectedExcelJobs(jobs(),excelProject.value),single=excelProject.value!=='all',a=single?$('excelArea').value:'all',p=single?$('excelPart').value:'all',mode=$('excelOrder').value;return all.map(j=>{const rank=new Map(areas(j).map((a,i)=>[a,i])),rows=j.rows.filter(r=>(a==='all'||'area:'+r.area===a)&&(!j.sectionMode||p==='all'||sectionOf(r)===p));rows.sort((a,b)=>{const ac=rank.get(a.area)-rank.get(b.area),sc=(sectionOf(a)==='0'?Number.MAX_SAFE_INTEGER:Number(sectionOf(a)))-(sectionOf(b)==='0'?Number.MAX_SAFE_INTEGER:Number(sectionOf(b)));return (j.sectionMode?(mode==='part'?sc||ac:ac||sc):ac)||a.number.localeCompare(b.number,'en',{numeric:true})});return {...j,rows}})}
 function updateExcelScope(){const chosen=excelChosen(),n=chosen.reduce((n,j)=>n+j.rows.length,0),a=$('excelArea').value,p=$('excelPart').value;excelScopeNote.textContent=chosen.length+'物件・'+n+'本（'+(p==='all'?'全節':sectionLabel(p))+'・'+(a==='all'?'全工区':areaLabel(a.slice(5)))+'）';$('excelRun').disabled=!chosen.length||(!n&&(a!=='all'||p!=='all'))}
 function updateExcelFilters(){const j=selectedExcelJobs(jobs(),excelProject.value)[0],single=excelProject.value!=='all'&&!!j;$('excelAreaRow').hidden=!single;$('excelPartRow').hidden=!single||!j?.sectionMode;$('excelArea').replaceChildren(opt('all','全工区'),...(single?areas(j).map(a=>opt('area:'+a,areaLabel(a))):[]));$('excelPart').replaceChildren(opt('all','全節'),...(single&&j.sectionMode?sectionList(j).map(p=>opt(p,sectionLabel(p))):[]));updateExcelScope()}
 
@@ -79,7 +79,7 @@ excelButton.onclick=()=>{
   exportScope=session?.code||null;
   excelProject.replaceChildren(...all.map(j=>opt('job:'+j.id,j.name+'（'+j.rows.length+'本）')),opt('all','全物件を一括出力'));
   excelProject.value='job:'+(job()?.id||all[0].id);
-  $('excelLayout').checked=true;updateExcelFilters();excelDialog.showModal();
+  $('excelLayout').checked=true;$('excelOrder').value=groupMode(job());updateExcelFilters();excelDialog.showModal();
 };
 excelProject.onchange=updateExcelFilters;$('excelPart').onchange=updateExcelScope;$('excelArea').onchange=updateExcelScope;
 $('excelCancel').onclick=()=>excelDialog.close();

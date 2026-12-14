@@ -8,10 +8,25 @@ create index if not exists hashira_changes_recent on hashira_private.changes(roo
 alter table hashira_private.rooms enable row level security;
 alter table hashira_private.changes enable row level security;
 revoke all on all tables in schema hashira_private from public,anon,authenticated;
+create or replace function hashira_private.section_of(r jsonb) returns text language sql immutable set search_path='' as $sec$select coalesce(nullif(r->>'section',''),substring(r->>'number' from '^([1-9][0-9]{0,14})(?:-|C[A-Z0-9]|X[0-9])'),'0')$sec$;
+create or replace function hashira_private.validate_section_job(j jsonb) returns void language plpgsql set search_path='' as $sec$
+declare x jsonb;
+begin
+if j?'sectionMode' and jsonb_typeof(j->'sectionMode') is distinct from 'boolean' then raise exception '節管理設定が不正です';end if;
+if j?'sections' then
+if jsonb_typeof(j->'sections') is distinct from 'array' or jsonb_array_length(j->'sections')>3000 then raise exception '節一覧が不正です';end if;
+for x in select value from jsonb_array_elements(j->'sections') loop
+if jsonb_typeof(x) is distinct from 'string' or (x#>>'{}') !~ '^[1-9][0-9]{0,14}$' then raise exception '節番号が不正です';end if;
+end loop;
+end if;
+if exists(select 1 from jsonb_array_elements(j->'rows') a group by a->>'area',a->>'number',case when j->'sectionMode'='true'::jsonb then hashira_private.section_of(a) else '' end having count(*)>1) then raise exception '同じ工区・節に同じ柱番号があります';end if;
+end;$sec$;
+revoke all on function hashira_private.section_of(jsonb),hashira_private.validate_section_job(jsonb) from public,anon,authenticated;
 create or replace function hashira_private.validate_row(r jsonb) returns void language plpgsql set search_path='' as $$
 declare fld text; x jsonb;
 begin
 if coalesce(r->>'id','')='' or length(r->>'id')>100 or jsonb_typeof(r->'area') is distinct from 'string' or (r->>'area') !~ '^([A-Z0-9]+(-[A-Z0-9]+)*)?$' or coalesce(r->>'number','') !~ '^[A-Z0-9]+(-[A-Z0-9]+)*$' or length(r->>'area')>40 or length(r->>'number')>40 or coalesce(r->>'color','') not in ('red','black') or coalesce(r->>'weight','!') !~ '^([0-9]+(\.[0-9]+)?)?$' or length(r->>'weight')>20 or jsonb_typeof(r->'days') is distinct from 'object' or jsonb_typeof(r->'done') is distinct from 'object' then raise exception '柱データが不正です';end if;
+if r?'section' and (jsonb_typeof(r->'section') is distinct from 'string' or (r->>'section') !~ '^([1-9][0-9]{0,14}|0)?$') then raise exception '節番号が不正です';end if;
 for fld,x in select key,value from jsonb_each(r->'days') loop
 if fld not in ('大組','溶接','小物付') or jsonb_typeof(x)<>'string' or (x#>>'{}') !~ '^(\d{4}-\d{2}-\d{2})?$' then raise exception '日付が不正です';end if;
 if x#>>'{}'<>'' then perform (x#>>'{}')::date;end if;end loop;
@@ -53,6 +68,7 @@ for j in select value from jsonb_array_elements(s) loop
 if coalesce(j->>'id','')='' or length(j->>'id')>100 or coalesce(j->>'name','')='' or length(j->>'name')>150 or jsonb_typeof(j->'rows') is distinct from 'array' or jsonb_array_length(j->'rows')>3000 then raise exception '物件データが不正です';end if;
 if coalesce(j->>'areaSort','asc') not in ('asc','desc','manual') or (j?'areaOrder' and jsonb_typeof(j->'areaOrder') is distinct from 'array') then raise exception '工区順が不正です';end if;
 for r in select value from jsonb_array_elements(j->'rows') loop perform hashira_private.validate_row(r);end loop;
+perform hashira_private.validate_section_job(j);
 if j?'schedule' then
 if jsonb_typeof(j->'schedule') is distinct from 'array' or jsonb_array_length(j->'schedule')>3000 then raise exception '予定数が不正です';end if;
 for x in select value from jsonb_array_elements(j->'schedule') loop perform hashira_private.validate_schedule(x);end loop;
@@ -92,15 +108,21 @@ elsif k='job' then
 j:=o->'job';if coalesce(j->>'id','')='' or length(j->>'id')>100 or coalesce(j->>'name','')='' or length(j->>'name')>150 then raise exception '物件名が不正です';end if;
 if exists(select 1 from jsonb_array_elements(s) a where a->>'id'=j->>'id' or a->>'name'=j->>'name') then raise exception '同じ物件が登録されています';end if;
 if jsonb_array_length(s)>=100 then raise exception '物件数の上限です';end if;
-s:=s||jsonb_build_array(jsonb_build_object('id',j->>'id','name',j->>'name','rows','[]'::jsonb,'areaSort','asc','areaOrder','[]'::jsonb));summary:=j->>'name'||'：物件登録';
+j:=jsonb_build_object('id',j->>'id','name',j->>'name','rows','[]'::jsonb,'areaSort','asc','areaOrder','[]'::jsonb,'sectionMode',coalesce(j->'sectionMode','false'::jsonb),'sections','[]'::jsonb);perform hashira_private.validate_section_job(j);s:=s||jsonb_build_array(j);summary:=j->>'name'||'：物件登録';
 else
 select ordinality::int-1,value into ji,j from jsonb_array_elements(s) with ordinality where value->>'id'=o->>'jobId';
 if ji is null then raise exception '物件が見つかりません';end if;
 summary:=j->>'name'||'：';
-if k='row' then
-r:=o->'row';r:=jsonb_build_object('id',r->>'id','area',r->>'area','number',r->>'number','weight',coalesce(r->>'weight',''),'color','black','days','{}'::jsonb,'done','{}'::jsonb);
+if k='sectionConfig' then
+if jsonb_typeof(o->'enabled') is distinct from 'boolean' then raise exception '節管理設定が不正です';end if;
+j:=jsonb_set(j,'{sectionMode}',o->'enabled',true);summary:=summary||'節管理設定';
+elsif k='sectionAdd' then
+if j->'sectionMode' is distinct from 'true'::jsonb or jsonb_typeof(o->'section') is distinct from 'string' or (o->>'section') !~ '^[1-9][0-9]{0,14}$' then raise exception '節番号が不正です';end if;
+h:=coalesce(j->'sections','[]'::jsonb);if not h @> jsonb_build_array(o->'section') then h:=h||jsonb_build_array(o->'section');end if;j:=jsonb_set(j,'{sections}',h,true);summary:=summary||'節追加 '||(o->>'section');
+elsif k='row' then
+r:=o->'row';r:=jsonb_build_object('id',r->>'id','area',r->>'area','number',r->>'number','weight',coalesce(r->>'weight',''),'color','black','days','{}'::jsonb,'done','{}'::jsonb,'section',coalesce(r->'section','""'::jsonb));
 perform hashira_private.validate_row(r);
-if exists(select 1 from jsonb_array_elements(j->'rows') a where a->>'id'=r->>'id' or (a->>'area'=r->>'area' and a->>'number'=r->>'number')) then raise exception 'この柱は登録済みです';end if;
+if exists(select 1 from jsonb_array_elements(j->'rows') a where a->>'id'=r->>'id' or (a->>'area'=r->>'area' and a->>'number'=r->>'number' and (j->'sectionMode' is distinct from 'true'::jsonb or hashira_private.section_of(a)=hashira_private.section_of(r)))) then raise exception 'この柱は登録済みです';end if;
 if jsonb_array_length(j->'rows')>=3000 then raise exception '柱数の上限です';end if;
 j:=jsonb_set(j,'{rows}',(j->'rows')||jsonb_build_array(r));summary:=summary||(r->>'area')||'工区 '||(r->>'number')||' 柱登録';
 elsif k='schedule' then
@@ -131,10 +153,10 @@ if k='delete' then j:=jsonb_set(j,'{rows}',(j->'rows')-ri);summary:=summary||'�
 else
 if o?'area' then
 if jsonb_typeof(o->'area') is distinct from 'string' or (o->>'area') !~ '^([A-Z0-9]+(-[A-Z0-9]+)*)?$' or length(o->>'area')>40 then raise exception '工区が不正です';end if;
-if exists(select 1 from jsonb_array_elements(j->'rows') a where a->>'id'<>r->>'id' and a->>'area'=o->>'area' and a->>'number'=r->>'number') then raise exception '変更先に同じ柱番号があります';end if;
 summary:=summary||'工区変更 → '||coalesce(nullif(o->>'area',''),'未定')||' ';
 r:=jsonb_set(r,'{area}',o->'area');
 end if;
+if o?'section' then r:=jsonb_set(r,'{section}',o->'section',true);summary:=summary||'節変更 ';end if;
 if o?'weight' then r:=jsonb_set(r,'{weight}',o->'weight');summary:=summary||'重量 ';end if;
 if o?'color' then r:=jsonb_set(r,'{color}',o->'color');summary:=summary||'溶接色 ';end if;
 if o?'days' then if jsonb_typeof(o->'days') is distinct from 'object' then raise exception '日付が不正です';end if;for fld,x in select key,value from jsonb_each(o->'days') loop r:=jsonb_set(r,array['days',fld],x,true);summary:=summary||fld||' '||coalesce(nullif(x#>>'{}',''),'取消')||' ';end loop;end if;
@@ -149,6 +171,7 @@ perform hashira_private.validate_row(r);
 j:=jsonb_set(j,array['rows',ri::text],r);
 end if;
 else raise exception '不明な操作です';end if;
+perform hashira_private.validate_section_job(j);
 s:=jsonb_set(s,array[ji::text],j);
 end if;
 if octet_length(s::text)>12000000 then raise exception '保存容量の上限です';end if;

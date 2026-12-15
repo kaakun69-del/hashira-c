@@ -1,5 +1,5 @@
 import {dates,checks,area,number,parse,norm,apply,areas,validateJobs,sectionValue,detectSection,sectionOf,sectionLabel,sectionList,samePillar} from './core.js?v=31';
-import {makeWorkbook} from './workbook-export.js?v=35';
+import {makeWorkbook} from './workbook-export.js?v=36';
 import {initFullCalendar} from './calendar-full.js?v=22';
 import {initPhotoCalendar} from './photo-calendar.js?v=21';
 import {mergeCalendar,validateCalendarEntries} from './calendar-core.js?v=17';
@@ -24,7 +24,7 @@ function renderStageSummary(j,rows){const body=$('stageSummaryBody'),scope=$('st
 function areaLabel(a){return a?a+'工区':'未定'}
 function editArea(j,r){const input=prompt(r.number+' の工区を入力（空欄で未定）',r.area);if(input===null)return;const a=input.trim()===''?'':area(input);if(a===null){alert('工区を確認してください。例：1 / A-2');return}if(a===r.area)return;const current=jobs().find(t=>t.id===j.id);if(current?.rows.some(t=>t.id!==r.id&&samePillar(current,t,{...r,area:a}))){alert('変更先に同じ柱番号があります。');return}if(filter!=='all'&&filter!==a)filter='all';selected=r.id;openRow(j,{...r,area:a});commit({kind:'patch',jobId:j.id,rowId:r.id,area:a})}
 function ledgerIsTable(){const v=$('ledger').dataset.view;return v==='list'||(v==='auto'&&(matchMedia('(orientation: landscape)').matches||matchMedia('(min-width: 721px)').matches))}
-function syncStageHeadings(){if($('buildVersion'))$('buildVersion').textContent='更新版 v35';const ledger=$('ledger'),table=ledgerIsTable();ledger.dataset.stageLayout=table?'table':'card';for(const row of ledger.querySelectorAll('.area-stage-head'))row.style.setProperty('display',table?'table-row':'none');}
+function syncStageHeadings(){if($('buildVersion'))$('buildVersion').textContent='更新版 v36';const ledger=$('ledger'),table=ledgerIsTable();ledger.dataset.stageLayout=table?'table':'card';for(const row of ledger.querySelectorAll('.area-stage-head'))row.style.setProperty('display',table?'table-row':'none');}
 function canSearchCards(){return matchMedia('(orientation: portrait)').matches&&$('ledger').dataset.view!=='list'}
 const openAreas=new Set(),partPrefs=new Map(),groupPrefs=new Map();
 function jobScope(j){return JSON.stringify([session?.code||'local',j?.id||''])}

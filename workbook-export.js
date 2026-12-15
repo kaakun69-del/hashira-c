@@ -16,10 +16,11 @@ const row=(n,c,h=20)=>`<row r="${n}" ht="${h}" customHeight="1">${c.join('')}</r
 const widths=arr=>'<cols>'+arr.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${typeof w==='object'?w.width:w}" customWidth="1"${typeof w==='object'&&w.hidden?' hidden="1"':''}/>`).join('')+'</cols>';
 const conditional=(range,formula,dxf=0,priority=dxf+1,stop=false)=>`<conditionalFormatting sqref="${range}"><cfRule type="expression" dxfId="${dxf}" priority="${priority}"${stop?' stopIfTrue="1"':''}><formula>${xml(formula)}</formula></cfRule></conditionalFormatting>`;
 const ws=(rows,w,maxRow,{merges=[],filter='',cf='',freeze=1,landscape=false}={})=>hdr+`<worksheet xmlns="${ns}">${landscape?'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>':''}<dimension ref="A1:${addr(w.length-1,maxRow)}"/><sheetViews><sheetView workbookViewId="0"${landscape?' showGridLines="0"':''}><pane ySplit="${freeze}" topLeftCell="A${freeze+1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${freeze+1}" sqref="A${freeze+1}"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="20"/>${widths(w)}<sheetData>${rows.join('')}</sheetData>${filter?`<autoFilter ref="${filter}"/>`:''}${merges.length?`<mergeCells count="${merges.length}">${merges.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:''}${cf}${landscape?'<pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/><pageSetup paperSize="8" orientation="landscape" fitToWidth="1" fitToHeight="0"/>':''}</worksheet>`;
-const sheets=[],refs=new Map(),unplaced=[];
+const sheets=[],refs=new Map(),unplaced=[],weldLegend="※ 溶接日付：黒＝5号機（北）、青＝4号機（南）［アプリでは赤］";
 let n=1;const listHead=['物件','区分','番号','重量(t)',...stages,...(hasSections?['節']:[]),'配置連携ID','溶接色'],keyIndex=listHead.length-2,colorIndex=listHead.length-1,listRows=[row(1,listHead.map((v,i)=>cell(i,1,v,head)),26)];
 for(const j of jobs){if(!j.rows.length){n++;listRows.push(row(n,[cell(0,n,j.name),cell(keyIndex,n,n)]));continue}for(const r of j.rows){n++;refs.set(JSON.stringify([j.id,r.id]),n);const w=r.weight!==''&&r.weight!=null&&Number.isFinite(Number(r.weight))?Number(r.weight):'';const c=[cell(0,n,j.name),cell(1,n,r.area),cell(2,n,r.number),cell(3,n,w)];for(let k=0;k<8;k++){const v=val(r,k),red=k===1&&r.color==='red';c.push(cell(4+k,n,v,v==='未'?(k<3?notDoneDate:notDone):k<3?(red?redDate:doneDate):(red?redDone:done)))}if(hasSections)c.push(cell(12,n,j.sectionMode?sectionLabel(sectionOf(r)):''));c.push(cell(keyIndex,n,n),cell(colorIndex,n,r.color==='red'?'red':'black'));listRows.push(row(n,c))}}
-sheets.push({name:'工程一覧',xml:ws(listRows,[32,12,22,12,...Array(3).fill(15),...Array(5).fill(12),...(hasSections?[12]:[]),{width:12,hidden:true},{width:12,hidden:true}],n,{filter:`A1:${addr(listHead.length-1,n)}`,cf:n>1?conditional(`E2:L${n}`,'AND($C2<>"",OR(E2="未",E2=""))',0,1,true)+conditional(`F2:F${n}`,`AND($C2<>"",$${col(colorIndex)}2="red",F2<>"未",F2<>"")`,1,2,true)+conditional(`E2:L${n}`,'AND($C2<>"",E2<>"未",E2<>"")',2,3):''})});
+listRows.push(row(n+2,[cell(0,n+2,weldLegend,note)],30));
+sheets.push({name:'工程一覧',xml:ws(listRows,[32,12,22,12,...Array(3).fill(15),...Array(5).fill(12),...(hasSections?[12]:[]),{width:12,hidden:true},{width:12,hidden:true}],n+2,{merges:[`A${n+2}:L${n+2}`],filter:`A1:${addr(listHead.length-1,n)}`,cf:n>1?conditional(`E2:L${n}`,'AND($C2<>"",OR(E2="未",E2=""))',0,1,true)+conditional(`F2:F${n}`,`AND($C2<>"",$${col(colorIndex)}2="red",F2<>"未",F2<>"")`,1,2,true)+conditional(`E2:L${n}`,'AND($C2<>"",E2<>"未",E2<>"")',2,3):''})});
 function xy(number,sectionMode=false){
  const s=String(number??'').normalize('NFKC').toUpperCase().trim();
  const m=s.match(/X(\d{1,9})Y(\d{1,9})$/);
@@ -45,7 +46,7 @@ const lanes=ys.map(y=>Math.max(...xs.map(x=>grid.get(x+','+y)?.length||0),1)),he
 if(xs.length>500||height>30000||xs.length*height>250000){for(const {r} of items)unplaced.push([j,r,'座標範囲が大きいため工程一覧に収録']);continue}
 const w=[9,...xs.flatMap(()=>[12,14])],last=col(w.length-1),rows=[],merges=[`A1:${last}1`,`A2:${last}2`];
 rows.push(row(1,[cell(0,1,j.name+' ／ '+(section==='all'?'柱配置図':sectionLabel(section)+' 柱配置図'),title)],28));
-rows.push(row(2,[cell(0,2,(numericLetter?'横：1,2,3…（左から）　縦：A,B,C…（下から）':'X：左から若番　Y：下から若番')+'　赤文字＝未完了　青文字＝溶接の色指定　工区は見出し色で区別　空欄＝登録なし　工程一覧から自動反映',note)],24));
+rows.push(row(2,[cell(0,2,(numericLetter?'横：1,2,3…（左から）　縦：A,B,C…（下から）':'X：左から若番　Y：下から若番')+'　赤文字＝未完了　溶接日付：黒＝5号機（北）、青＝4号機（南）　工区は見出し色で区別　空欄＝登録なし　工程一覧から自動反映',note)],48));
 let rn=3;const blueCells=[];
 const ref=(r,k)=>{const key=refs.get(JSON.stringify([j.id,r.id])),c=col(k),kc=col(keyIndex);return `INDEX(工程一覧!$${c}$2:$${c}$${n},MATCH(${key},工程一覧!$${kc}$2:$${kc}$${n},0))`};
 for(let yi=0;yi<ys.length;yi++){
@@ -65,7 +66,7 @@ rows.push(row(rn,cells,line===0?26:line===1?25:line===10?6:19))
 }
 }
 }
-const bottom=[cell(0,rn,'通り芯',axis)];xs.forEach((x,i)=>{const k=1+i*2;merges.push(`${addr(k,rn)}:${addr(k+1,rn)}`);bottom.push(cell(k,rn,numericLetter?String(x):'X'+x,axis),cell(k+1,rn,'',axis))});rows.push(row(rn,bottom,25));
+const bottom=[cell(0,rn,'通り芯',axis)];xs.forEach((x,i)=>{const k=1+i*2;merges.push(`${addr(k,rn)}:${addr(k+1,rn)}`);bottom.push(cell(k,rn,numericLetter?String(x):'X'+x,axis),cell(k+1,rn,'',axis))});rows.push(row(rn,bottom,25));rn++;merges.push(`A${rn}:${last}${rn}`);rows.push(row(rn,[cell(0,rn,weldLegend,note)],36));
 sheets.push({name:('配置_'+(ji+1)+'_'+(section==='all'?'全体':sectionLabel(section))+(mixedKinds?(numericLetter?'_数字英字':'_XY'):'')).slice(0,31),xml:ws(rows,w,rn,{merges,freeze:2,landscape:true,cf:conditional(`B3:${last}${rn-1}`,'B3="未"',0,1,true)+blueCells.map((a,i)=>conditional(a,`AND(${a}<>"未",${a}<>"")`,1,i+2,true)).join('')+conditional(`B3:${last}${rn-1}`,'AND(B3<>"未",B3<>"")',2,blueCells.length+2)})});
 }
 }
